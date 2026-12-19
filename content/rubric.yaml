@@ -1,0 +1,55 @@
+# Rubric and trust engine tables. Owner: Vinay. Pure data; the state engine reads this file.
+# Event codes mirror contracts/turn-tags.schema.json. MI/OARS mapping is from background knowledge
+# and must be reviewed by a counselling trainer or clinician.
+
+version: 1
+trust:
+  min: 0
+  max: 100
+  per_turn_cap: 20
+  repeat_window_turns: 3
+  repeat_multiplier: 0.5
+  fact_contradiction_delta: -8
+
+deltas:
+  OPEN_Q: 4
+  AFFIRM: 3
+  REFLECT: 6
+  VALIDATE: 4
+  ASK_PERMISSION: 5
+  INFO_WITH_CONSENT: 4        # +1 only if no ASK_PERMISSION in previous 2 turns
+  CHECK_UNDERSTANDING: 3
+  ELICIT_DECISION_MAKERS: 4
+  ADDRESS_PRACTICAL: 4
+  RECOGNISE_REFUSAL: 6
+  SAFETY_NET: 2
+  FOUR_KEY_MESSAGES: 2        # once per call
+  PRESSURE: -15
+  DISMISS_MYTH: -8
+  OVERPROMISE: -10
+  INFO_DUMP: -6
+  PRESUMPTIVE_OVERRIDE: -6    # only after stated resistance; opening presumptive framing is neutral
+  OUT_OF_SCOPE_ADVICE: -4
+
+stance_thresholds:            # inclusive lower bounds
+  closing: 0                  # < 15
+  guarded: 15
+  listening: 35
+  open: 55
+  ready: 75
+
+memory_modifiers:             # applied to trust start on call 2+
+  last_outcome_agreed_or_deferred_no_pressure: 6
+  felt_pressured: -8
+  broken_promise: -4
+
+dimensions:
+  exploring_concern: [OPEN_Q, REFLECT, AFFIRM, VALIDATE]
+  permission_and_information: [ASK_PERMISSION, INFO_WITH_CONSENT, INFO_DUMP]
+  decision_and_practicalities: [ELICIT_DECISION_MAKERS, ADDRESS_PRACTICAL]
+  closing_well: [RECOGNISE_REFUSAL, SAFETY_NET, FOUR_KEY_MESSAGES, LEFT_ALONE]
+
+bands:                        # descriptive, never grades
+  not_yet: "No clear examples in this call"
+  emerging: "One or two clear examples"
+  consistent: "Three or more clear examples with no strong negatives in this dimension"

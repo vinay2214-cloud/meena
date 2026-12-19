@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "web-lint-on-save",
+      "trigger": "PostFileSave",
+      "matcher": "web/.*\\.(ts|tsx)$",
+      "action": "command",
+      "command": "pnpm --dir web lint --quiet",
+      "timeout": 60,
+      "enabled": true
+    }
+  ],
+  "_note": "Hook schema taken from Kiro docs as retrieved on 17 Dec 2026 (stored copy). Verify field names against current docs before relying on it; delete this file if Kiro rejects it."
+}

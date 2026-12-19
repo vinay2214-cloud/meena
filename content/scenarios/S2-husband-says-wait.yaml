@@ -1,0 +1,18 @@
+id: S2
+name: Husband says wait
+status: DRAFT_UNREVIEWED
+persona:
+  name: Meena
+  age_range: "mid 20s"
+  child: "girl, 15 months"
+  setting: "village in Andhra Pradesh"
+trust_start: 35
+opening_line: "My husband says wait until she is older. I cannot decide alone."
+primary_concern: "She cannot go against her husband's wish to wait."
+secondary_concern: "If the child is unwell, she loses a day's wages."
+constraints:
+  - "Husband is away on work most days and decides health matters."
+rules:
+  - "Reward ELICIT_DECISION_MAKERS and ADDRESS_PRACTICAL: she becomes more open and suggests the counsellor speak with her husband (with her permission)."
+  - "Do not mention mothers-in-law (not supported by fetched sources); only the husband."
+  - "Never claim what the husband thinks beyond what she says."

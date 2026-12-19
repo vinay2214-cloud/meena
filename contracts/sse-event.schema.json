@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/meena/sse-event.schema.json",
+  "title": "SseEvent",
+  "description": "Envelope for every server-sent event delivered to the web console.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "call_id", "ts", "type", "data"],
+  "properties": {
+    "v": { "const": 1 },
+    "call_id": { "type": "string" },
+    "ts": { "type": "string", "format": "date-time" },
+    "type": {
+      "enum": [
+        "call.started", "state.changed", "turn.user", "turn.tags", "trust.changed",
+        "turn.meena.delta", "turn.meena.completed", "turn.interrupted", "safety.flag",
+        "call.completed", "feedback.ready", "usage.update"
+      ]
+    },
+    "data": { "type": "object" }
+  },
+  "$comment": "Per-type data shapes are defined in docs/05-API-AND-DATA-CONTRACTS.md section 3. Add oneOf branches when freezing on 22 Dec."
+}

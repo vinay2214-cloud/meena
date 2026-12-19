@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/meena/turn-tags.schema.json",
+  "title": "TurnTags",
+  "description": "Structured labels for one trainee turn. Produced by the tagger LLM; validated and consumed by code. The model never changes state directly.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "events": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "evidence"],
+        "properties": {
+          "code": {
+            "enum": [
+              "OPEN_Q", "AFFIRM", "REFLECT", "VALIDATE", "ASK_PERMISSION",
+              "INFO_WITH_CONSENT", "CHECK_UNDERSTANDING", "ELICIT_DECISION_MAKERS",
+              "ADDRESS_PRACTICAL", "RECOGNISE_REFUSAL", "SAFETY_NET", "FOUR_KEY_MESSAGES",
+              "PRESSURE", "DISMISS_MYTH", "OVERPROMISE", "INFO_DUMP",
+              "PRESUMPTIVE_OVERRIDE", "OUT_OF_SCOPE_ADVICE"
+            ]
+          },
+          "evidence": { "type": "string", "maxLength": 80 },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.8 }
+        }
+      }
+    },
+    "fact_claims": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["fact_id", "stance"],
+        "properties": {
+          "fact_id": { "type": "string", "pattern": "^F[0-9]{2}$" },
+          "stance": { "enum": ["consistent", "contradicts", "unrelated"] },
+          "evidence": { "type": "string", "maxLength": 80 }
+        }
+      }
+    },
+    "promises": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text"],
+        "properties": {
+          "text": { "type": "string", "maxLength": 120 },
+          "due_hint": { "type": ["string", "null"], "maxLength": 40 }
+        }
+      }
+    },
+    "safety": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pause_request": { "type": "boolean", "default": false },
+        "asks_meena_for_medical_advice": { "type": "boolean", "default": false },
+        "abuse": { "type": "boolean", "default": false },
+        "off_topic": { "type": "boolean", "default": false }
+      }
+    }
+  },
+  "required": ["events"]
+}

@@ -1,0 +1,73 @@
+# Meena fact sheet: DRAFT_UNREVIEWED
+# Training simulation only. Nothing here is patient advice.
+# A clinician must review and sign every entry before it is treated as authoritative.
+# Do NOT add: paracetamol dose, numeric fever thresholds, febrile-seizure advice, brand medicines.
+# Paraphrased from the sources named; page references came from a summarising fetch and need a spot-check.
+
+status: DRAFT_UNREVIEWED
+reviewer: null
+reviewed_on: null
+scope: "Routine immunisation visit at 16-24 months (MR-2, DPT booster-1, OPV booster; JE-2 only in endemic districts, set by clinician)."
+schedule_note: "MoHFW schedule PDF carries no year; a March 2026 PIB document restates the same age bands. Confirm current MoHFW and Andhra Pradesh schedule."
+
+facts:
+  - id: F01
+    statement: "Mild fever is common after injectable vaccines but not every child gets it."
+    source: "NHM FAQ on Immunization for Health Workers, p.17 Q34"
+    url: "https://nhm.gov.in/New_Updates_2018/NHM_Components/Immunization/Guildelines_for_immunization/FAQ_on_Immunization_for_Health_Workers-English.pdf"
+    status: DRAFT_UNREVIEWED
+  - id: F02
+    statement: "Redness, mild pain or swelling at the injection site usually starts the next day and lasts one to three days; a cold compress can help."
+    source: "NHM FAQ, p.17 Q35"
+    url: "https://nhm.gov.in/New_Updates_2018/NHM_Components/Immunization/Guildelines_for_immunization/FAQ_on_Immunization_for_Health_Workers-English.pdf"
+    status: DRAFT_UNREVIEWED
+  - id: F03
+    statement: "After vaccination the mother should stay at the session site for at least 30 minutes."
+    source: "NHM FAQ, pp.19-20 Q41; p.51"
+    url: "https://nhm.gov.in/New_Updates_2018/NHM_Components/Immunization/Guildelines_for_immunization/FAQ_on_Immunization_for_Health_Workers-English.pdf"
+    status: DRAFT_UNREVIEWED
+  - id: F04
+    statement: "Herbs or medicines should not be applied to the injection site; use a cold water compress. Breastfeeding can continue."
+    source: "NHM FAQ, pp.19-20 Q41"
+    url: "https://nhm.gov.in/New_Updates_2018/NHM_Components/Immunization/Guildelines_for_immunization/FAQ_on_Immunization_for_Health_Workers-English.pdf"
+    status: DRAFT_UNREVIEWED
+  - id: F05
+    statement: "The measles-rubella vaccine can cause a short-lived low fever and mild rash that usually settle by themselves."
+    source: "NHM FAQ, p.43 Q85"
+    url: "https://nhm.gov.in/New_Updates_2018/NHM_Components/Immunization/Guildelines_for_immunization/FAQ_on_Immunization_for_Health_Workers-English.pdf"
+    status: DRAFT_UNREVIEWED
+  - id: F06
+    statement: "A mildly ill child can still be vaccinated; health workers should tell parents this."
+    source: "MoHFW Unit 9 Communication for behaviour change, p.203"
+    url: "https://main.mohfw.gov.in/sites/default/files/Unit9Communicationforbehaviourchange.pdf"
+    status: DRAFT_UNREVIEWED
+  - id: F07
+    statement: "Itching or red spots soon after vaccination can be allergic signs and need immediate attention and referral."
+    source: "NHM FAQ, p.20 Q42/Q44"
+    url: "https://nhm.gov.in/New_Updates_2018/NHM_Components/Immunization/Guildelines_for_immunization/FAQ_on_Immunization_for_Health_Workers-English.pdf"
+    status: DRAFT_UNREVIEWED
+  - id: F08
+    statement: "If problems continue after the 30 minutes, the family should contact the ASHA, ANM, anganwadi worker or medical officer at the nearest facility."
+    source: "NHM FAQ, p.51"
+    url: "https://nhm.gov.in/New_Updates_2018/NHM_Components/Immunization/Guildelines_for_immunization/FAQ_on_Immunization_for_Health_Workers-English.pdf"
+    status: DRAFT_UNREVIEWED
+  - id: F09
+    statement: "After each vaccination four key messages are shared: what was given and what it prevents, what minor reactions to expect and how to cope, when and where to return, and to keep the card safe."
+    source: "MoHFW Unit 9, p.216"
+    url: "https://main.mohfw.gov.in/sites/default/files/Unit9Communicationforbehaviourchange.pdf"
+    status: DRAFT_UNREVIEWED
+  - id: F10
+    statement: "A lost vaccination card should not stop vaccination; the card is reissued and the next due vaccine given."
+    source: "NHM FAQ, p.49 Q95"
+    url: "https://nhm.gov.in/New_Updates_2018/NHM_Components/Immunization/Guildelines_for_immunization/FAQ_on_Immunization_for_Health_Workers-English.pdf"
+    status: DRAFT_UNREVIEWED
+  - id: F11
+    statement: "The measles-rubella vaccine is not linked to autism."
+    source: "NHM FAQ, p.20 Q43"
+    url: "https://nhm.gov.in/New_Updates_2018/NHM_Components/Immunization/Guildelines_for_immunization/FAQ_on_Immunization_for_Health_Workers-English.pdf"
+    status: DRAFT_UNREVIEWED
+
+communication_guidance:   # behaviours, not clinical facts
+  - "Greet, ask open questions, tell simply, listen and repeat back (MoHFW Unit 9, p.215)."
+  - "Do not shout at or disrespect mothers; show warmth (MoHFW Unit 9, p.203)."
+  - "Keep messages simple; do not give too much too fast (MoHFW Unit 9, p.204)."

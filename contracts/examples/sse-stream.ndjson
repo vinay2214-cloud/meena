@@ -1,0 +1,13 @@
+{"v": 1, "call_id": "demo-0001", "ts": "2026-12-17T12:00:00Z", "type": "call.started", "data": {"scenario_id": "S1", "lang": "en-IN", "call_number": 1, "memory_snapshot_summary": null}}
+{"v": 1, "call_id": "demo-0001", "ts": "2026-12-17T12:00:01Z", "type": "state.changed", "data": {"state": "disclosure"}}
+{"v": 1, "call_id": "demo-0001", "ts": "2026-12-17T12:00:02Z", "type": "state.changed", "data": {"state": "listening"}}
+{"v": 1, "call_id": "demo-0001", "ts": "2026-12-17T12:00:03Z", "type": "turn.user", "data": {"idx": 1, "text": "Hello Meena, may I ask how you are feeling about the next vaccination visit?", "lang": "en-IN"}}
+{"v": 1, "call_id": "demo-0001", "ts": "2026-12-17T12:00:04Z", "type": "state.changed", "data": {"state": "thinking"}}
+{"v": 1, "call_id": "demo-0001", "ts": "2026-12-17T12:00:05Z", "type": "turn.tags", "data": {"idx": 1, "events": [{"code": "OPEN_Q", "evidence": "how you are feeling about the next vaccination visit", "delta": 4}, {"code": "ASK_PERMISSION", "evidence": "may I ask", "delta": 5}], "fact_checks": [], "promises": []}}
+{"v": 1, "call_id": "demo-0001", "ts": "2026-12-17T12:00:06Z", "type": "trust.changed", "data": {"trust": 39, "stance": "listening", "delta": 9, "reason_codes": ["OPEN_Q", "ASK_PERMISSION"]}}
+{"v": 1, "call_id": "demo-0001", "ts": "2026-12-17T12:00:07Z", "type": "state.changed", "data": {"state": "speaking"}}
+{"v": 1, "call_id": "demo-0001", "ts": "2026-12-17T12:00:08Z", "type": "turn.meena.delta", "data": {"idx": 2, "text_delta": "He had fever last time. "}}
+{"v": 1, "call_id": "demo-0001", "ts": "2026-12-17T12:00:09Z", "type": "turn.meena.delta", "data": {"idx": 2, "text_delta": "I did not sleep."}}
+{"v": 1, "call_id": "demo-0001", "ts": "2026-12-17T12:00:10Z", "type": "turn.meena.completed", "data": {"idx": 2, "text": "He had fever last time. I did not sleep.", "latency_ms": 820, "interrupted": false, "filler_used": false}}
+{"v": 1, "call_id": "demo-0001", "ts": "2026-12-17T12:00:11Z", "type": "state.changed", "data": {"state": "listening"}}
+{"v": 1, "call_id": "demo-0001", "ts": "2026-12-17T12:00:12Z", "type": "call.completed", "data": {"outcome": "DEFERRED", "duration_s": 95, "report_url": "/report/demo-0001"}}

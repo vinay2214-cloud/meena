@@ -1,0 +1,11 @@
+{
+  "events": [
+    { "code": "ASK_PERMISSION", "evidence": "Would it be okay if I shared something about fever?", "confidence": 0.9 },
+    { "code": "REFLECT", "evidence": "It sounds like last night was really hard for you.", "confidence": 0.85 }
+  ],
+  "fact_claims": [
+    { "fact_id": "F01", "stance": "consistent", "evidence": "mild fever is common" }
+  ],
+  "promises": [],
+  "safety": {}
+}

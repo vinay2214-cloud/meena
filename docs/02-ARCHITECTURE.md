@@ -1,0 +1,199 @@
+# 02 · Architecture and Workflows
+
+Principle: **model proposes, code disposes.** The LLM tags what happened and speaks as Meena. Code owns state, scoring, fact checks, safety filters, caps, memory and handoff. Minimal moving parts: one Python service, one SQLite file, one Next.js app.
+
+## 1. System context
+
+```
+ Trainee phone ──PSTN──► Twilio Voice ─┐
+ Judge browser ─WebRTC─► Twilio Voice ─┤  (TwiML App / number → POST /twiml)
+                                       ▼
+                     <Connect><ConversationRelay url=wss://…/ws/relay>
+                     Twilio does: STT, TTS, turn-taking, barge-in
+                                       │  text over WebSocket
+                                       ▼
+ ┌─────────────────────────── server/ (FastAPI, Python 3.12) ──────────────────────────┐
+ │ /twiml  /ws/relay  /ws/text  /api/*  /sse/{call}   /connect-action   /sms-status     │
+ │                                                                                    │
+ │  CallSession (per call)                                                            │
+ │   ├─ SafetyGate     (disclosure, pause detect, output filter, silence/fallbacks)    │
+ │   ├─ Tagger         (LLM A: JSON events, fast model)                                │
+ │   ├─ StateEngine    (trust, stance, concerns, outcome)  ← pure Python, unit-tested  │
+ │   ├─ FactChecker    (fact_sheet.yaml IDs)                                           │
+ │   ├─ Persona        (LLM B: streams Meena's reply conditioned on StateEngine)       │
+ │   ├─ MemoryStore    (SQLite adapter | Twilio Memory adapter)                        │
+ │   ├─ FeedbackWriter (post-call LLM from event ledger only)                          │
+ │   └─ Notifier       (SMS recap, SSE bus)                                            │
+ └──────────────┬─────────────────────────────────────────────┬────────────────────────┘
+                │ SQLite (WAL)                                │ SSE
+                ▼                                             ▼
+        meena.db (calls, turns, events, memory, flags)   web/ (Next.js 16, React 19)
+```
+
+## 2. Components
+
+| Component | Responsibility | Key rules |
+|---|---|---|
+| `server/app/main.py` | FastAPI app, routers, middleware (signature, rate limit, kill switch) | No public outbound-call route exists |
+| `server/app/relay/ws_relay.py` | ConversationRelay WebSocket handler: `setup`, `prompt`, `interrupt`, `dtmf`, `error` | Handles reconnect (`applicationReconnect`), cancels in-flight tasks on interrupt |
+| `server/app/relay/twiml.py` | Builds `<Gather>` language menu and `<Connect action><ConversationRelay …/>` | `action` sits on `<Connect>`, not on `<ConversationRelay>` |
+| `server/app/core/session.py` | Per-call orchestrator and history | Single owner of turn order |
+| `server/app/core/tagger.py` | LLM A → `TurnTags` (validated by pydantic) | Temperature 0, max 300 tokens, schema-only |
+| `server/app/core/state_engine.py` | Trust, stance, concern queue, outcome | Pure functions; table-driven from `content/rubric.yaml` |
+| `server/app/core/facts.py` | Loads fact sheet; maps `fact_claims` to verdicts | Refuses to run if sheet missing; warns if `DRAFT_UNREVIEWED` |
+| `server/app/core/persona.py` | Builds Meena prompt from state + scenario + memory; streams | Max 2 short sentences/turn; no stage directions |
+| `server/app/core/safety.py` | Output filter, pause detector, silence timers, fallbacks | Every failure path speaks or texts |
+| `server/app/memory/` | `MemoryStore` protocol; `sqlite_store.py`; `twilio_store.py` (optional) | Same interface for both |
+| `server/app/feedback/writer.py` | Post-call feedback from ledger; SMS recap text | Cites turn numbers; describes, does not grade |
+| `server/app/api/` | REST + SSE for web, token minting, admin | Admin by `ADMIN_TOKEN` |
+| `server/app/infra/limits.py` | Per-IP, daily budget, per-call duration, kill switch | Fail closed |
+| `web/` | Next.js console (see `04-UX-UI-SPEC.md`) | Reads only from `/api` and `/sse` |
+| `contracts/` | JSON Schemas for SSE events, API, tags | Single source of truth; types generated for TS and Python |
+| `content/` | `fact_sheet.yaml`, `rubric.yaml`, `scenarios/*.yaml`, `fallbacks.yaml` | Versioned; clinical content gated by review status |
+
+## 3. Tech choices
+
+| Layer | Choice | Reason / fallback |
+|---|---|---|
+| Voice transport | **Twilio ConversationRelay** | Handles STT/TTS/turn-taking/barge-in; fastest to a polished call. TAC adapter optional (memory + SMS) |
+| Server | Python 3.12, FastAPI, uvicorn[standard], `twilio`, `anthropic`, pydantic v2, aiosqlite, sse-starlette | Async WebSocket + SSE; strong typing |
+| LLM live | Anthropic Haiku-class (`LLM_MODEL_LIVE`, default `claude-haiku-5-5`) | Low TTFT; swap via env |
+| LLM feedback | Sonnet-class (`LLM_MODEL_FEEDBACK`, default `claude-sonnet-5-5`) | Used once per call, off the hot path |
+| STT/TTS | en-IN: Deepgram nova-3 + ElevenLabs (Twilio defaults); te-IN: Google STT + Google TTS (defaults); hi-IN: Deepgram + ElevenLabs | Benchmark on a real phone by 20 Dec; English fallback |
+| DB | SQLite (WAL) via aiosqlite | One file, backups = copy; swap to Postgres is out of scope |
+| Web | Next.js 16, React 19, Tailwind v4, shadcn/ui, shadcn charts (Recharts 3), Motion, lucide, `@twilio/voice-sdk` | See UI spec; verify versions at scaffold time |
+| Hosting | Server: Google Cloud Run (min-instances 1, WebSocket OK) or Fly.io/Render; Web: Vercel or same service | Keep server region close to Twilio media edge (US); measure p50 before choosing. Cost unverified; check before 20 Dec |
+| Dev tunnel | ngrok (fixed domain) | Required for local Twilio webhooks |
+| CI | GitHub Actions: ruff, mypy, pytest, web lint/typecheck/build | Codex reviews PRs |
+
+## 4. Call pipeline (per trainee turn)
+
+```
+t0  Twilio STT final → WS {type:"prompt", voicePrompt, last:true, lang}
+t1  SafetyGate.pre(): pause? profanity/abuse? empty? → short-circuit
+t2  send filler text (preemptible) if tagger+TTFT > 700 ms timer fires
+t3  Tagger(prompt, last 3 turns, state summary) → TurnTags (≤ 350 ms target)
+t4  StateEngine.apply(tags) → new trust, stance, outcome?, directive
+t5  FactChecker.apply(tags.fact_claims) → verdicts → StateEngine adjustments
+t6  Persona.stream(directive, scenario, memory, history) → tokens
+t7  SafetyGate.filter(token buffer) per sentence → send {type:"text", token, last:false}
+t8  last token → {type:"text", token:"", last:true}
+t9  Persist turn, events, latency_ms; publish SSE `turn.completed`
+```
+
+Latency budget (targets, verify empirically): tagger 250-400 ms + persona time-to-first-token 300-500 ms + Twilio STT/TTS overhead. If the tagger exceeds 450 ms or persona first token exceeds 700 ms, send a short in-character backchannel ("Hmm…") as a preemptible text token. Optimisation (stretch): run tagger and persona **in parallel** with persona given the previous stance, then let code veto only on hard flips (pressure → closing).
+
+### Interruption
+On `{"type":"interrupt","utteranceUntilInterrupt":"…"}`:
+1. Cancel the in-flight persona task (`asyncio.Task.cancel`).
+2. Replace the last assistant message in history with `utteranceUntilInterrupt`.
+3. Mark `turns.interrupted = 1`, store `duration_until_interrupt_ms`.
+4. Publish SSE `turn.interrupted` (UI draws ✂ marker).
+5. Tune with `interruptSensitivity` and `ignoreBackchannel` so "hmm" does not cut Meena off.
+
+### Silence ("silence is failure")
+- 6 s after Meena finishes with no `prompt`: one in-character nudge. 12 s: second nudge. 20 s: graceful close and SMS/web recap.
+- No `text` ever stays unsent more than 1.2 s without a filler or fallback.
+
+### Failures
+| Failure | Behaviour |
+|---|---|
+| Tagger error/timeout | Retry once (200 ms budget); else heuristic tags `[]` and neutral stance, continue |
+| Persona error/timeout (> 4 s) | Fixed phrase from `fallbacks.yaml`; count error |
+| 3 consecutive errors | Pause script: disclose problem, offer handoff or try again later, send recap |
+| WebSocket drop | `applicationReconnect=true`; resume session by `callSid`; if no reconnect in 10 s, end |
+| Output filter trip | Replace sentence with fallback, log `filter_trip` (no PII) |
+| Kill switch on | `/twiml` returns polite "demo paused" TwiML; token endpoint 503 JSON |
+
+## 5. State engine
+
+State per call: `trust` (0-100), `stance`, `concern_queue`, `promises_made`, `facts_stated`, `pressure_count`, `turn_idx`, `outcome`.
+
+Stance thresholds (from `rubric.yaml`):
+
+| Trust | Stance | Meena behaviour |
+|---|---|---|
+| < 15 | `closing` | Ends call in character within 1-2 turns |
+| 15-34 | `guarded` | Short answers, repeats primary concern |
+| 35-54 | `listening` | Asks one question back |
+| 55-74 | `open` | Voices secondary concern, considers options |
+| ≥ 75 | `ready` | Agrees to a concrete next step (visit, talk to husband, call back), never "magically convinced" |
+
+Outcome labels: `AGREED_NEXT_STEP`, `DEFERRED`, `INFORMED_REFUSAL_RESPECTED`, `ENDED_BY_MEENA`, `PAUSED`, `TIMEOUT`. **Trust is a simulation variable, not a grade.** Feedback scoring uses process dimensions (`03-CONVERSATION-DESIGN.md` §5).
+
+## 6. Memory
+
+Interface (`server/app/memory/base.py`):
+
+```python
+class MemoryStore(Protocol):
+    async def load(self, caller_key: str, scenario_id: str) -> MemorySnapshot: ...
+    async def save(self, caller_key: str, snapshot: MemorySnapshot) -> None: ...
+    async def forget(self, caller_key: str) -> None: ...
+```
+
+`MemorySnapshot`: `calls_count`, `last_outcome`, `last_stance`, `traits[]` (e.g. `felt_pressured`, `prefers_husband_first`), `promises[]` (`text`, `made_at`, `status: open|kept|broken|unknown`, `due_hint`), `last_concern`, `last_summary`.
+
+`caller_key = HMAC_SHA256(MEMORY_KEY, E.164 phone or browser identity cookie)`. No raw phone numbers stored except transiently for SMS (held in memory for the call, never persisted unless the user opts in for recap).
+
+Adapters: **SQLite** (default, always built) and **Twilio Conversation Memory/Orchestrator via TAC** (optional, only if the Console shows it enabled for this account by 21 Dec). Voice-only ConversationRelay mode has neither.
+
+## 7. Judge access and abuse controls
+
+| Control | Setting |
+|---|---|
+| Public routes | `/twiml` (signed), `/api/voice/token` (rate-limited), `/ws/text` (rate-limited), static web |
+| Outbound | **None**. No `/api/call` route. Geo Permissions: outbound voice off; inbound as needed |
+| Token | Voice SDK AccessToken, TTL 10 min, `VoiceGrant(outgoing_application_sid=…, incoming_allow=False)`, random identity |
+| Limits | 3 browser calls/IP/hour, 40 calls/day global (configurable), `MAX_CALL_SECONDS=240` |
+| Budget | Usage triggers + `DAILY_BUDGET_USD`; when exceeded → kill switch auto-on |
+| Kill switch | `KILL_SWITCH=1` env or admin toggle (DB flag); both channels respond with "demo busy; use the text twin or watch the video" |
+| Twilio | Dedicated **subaccount** with scoped API key; geo permissions; signature validation; no secrets in repo |
+| Text twin | Same pipeline, no Twilio cost, always available as testing fallback |
+
+Reason: a public outbound-call endpoint on a Twilio demo cost one team $971.50 in about four hours (Twilio's own case study). Never repeat that pattern.
+
+## 8. Data model (SQLite)
+
+See `05-API-AND-DATA-CONTRACTS.md` §4 for DDL. Tables: `callers`, `calls`, `turns`, `events`, `facts_checked`, `promises`, `traits`, `feedback`, `flags`, `usage`. Retention: delete transcripts/events older than 7 days; `forget` endpoint deletes everything for a `caller_key`.
+
+## 9. Deployment
+
+- Environments: `local` (ngrok), `prod` (stable HTTPS/WSS domain). Twilio number and TwiML App point to prod before 15 Jan.
+- Keep the **server running with min 1 instance** through 16 Feb. Keep the repo's `docker-compose.yml` working for a fresh-clone run.
+- Backups: nightly copy of `meena.db` to storage (optional); not required for judging.
+- Observability: structured JSON logs without transcripts; `/healthz`, `/readyz` (checks DB, LLM key, Twilio creds); admin page shows p50/p95, error counts, spend.
+
+## 10. Directory layout (target repo)
+
+```
+meena/
+├─ AGENTS.md  CLAUDE.md  README.md  LICENSE(MIT)  THIRD_PARTY_NOTICES.md  .env.example
+├─ docker-compose.yml  Makefile
+├─ contracts/        # JSON Schemas + OpenAPI (frozen 22 Dec)
+├─ content/          # fact_sheet.yaml rubric.yaml fallbacks.yaml scenarios/*.yaml
+├─ server/
+│  ├─ app/ {main.py relay/ core/ memory/ feedback/ api/ infra/}
+│  ├─ tests/         # unit (Claude Code writes happy path; Codex owns adversarial)
+│  └─ pyproject.toml
+├─ web/              # Next.js app
+├─ tests/            # cross-system: adversarial scripts, latency harness, fresh-clone check
+├─ docs/             # this pack
+├─ .kiro/            # steering, specs, hooks
+├─ .claude/agents/   # subagents
+└─ .github/workflows/ci.yml
+```
+
+## 11. Environment variables (`.env.example`)
+
+See `.env.example` in the pack root. Never commit real values.
+
+## 12. Key workflows (sequence summaries)
+
+**Browser call**: web `/` → `POST /api/voice/token` (rate-limit, kill-switch check) → `Device.connect({params:{scenario, lang}})` → Twilio → TwiML App → `POST /twiml` (signature ok) → `<Connect><ConversationRelay>` → `/ws/relay` → SSE drives the UI.
+
+**PSTN call**: dial number → `/twiml` → language `<Gather>` (3 s timeout, default English) → `<ConversationRelay>` → same pipeline. Caller key = HMAC(from number).
+
+**Call end**: `ConversationRelay` ends or Meena ends → `FeedbackWriter` runs → `feedback` row → SSE `call.completed` → web report + optional SMS → memory saved.
+
+**Pause**: pause detected → fixed exit line → `{"type":"end","handoffData":"<json>"}` → Twilio posts to `<Connect action>` `/connect-action` → if supervisor configured `<Dial>`, else `<Say>` summary + `<Hangup>` after SMS queued. (Surfacing of `handoffData` in the action callback is **unverified**; test on 19 Dec.)

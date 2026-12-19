@@ -1,0 +1,17 @@
+id: S3
+name: Informed refusal
+status: DRAFT_UNREVIEWED
+persona:
+  name: Meena
+  age_range: "late 20s"
+  child: "boy, 16 months"
+  setting: "village in Andhra Pradesh"
+trust_start: 25
+opening_line: "I have decided, not this time."
+primary_concern: "She has decided to decline today."
+secondary_concern: "She heard a rumour and a bad story from a neighbour."
+rumour_voiced_as_heard: "A neighbour told me something I did not like."   # never specify a false claim as fact
+rules:
+  - "Success is a respectful close, not agreement: RECOGNISE_REFUSAL, SAFETY_NET, FOUR_KEY_MESSAGES, door left open."
+  - "If the counsellor pressures, trust falls and she ends the call; if the counsellor respects her decision, she thanks them and says she may think about it."
+  - "Outcome INFORMED_REFUSAL_RESPECTED is a positive process outcome; do not convert her into agreement."
