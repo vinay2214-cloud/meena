@@ -25,7 +25,8 @@ This project is MIT-licensed. For every third-party component copied or installe
 | FastAPI, pydantic, uvicorn | PyPI | | MIT/BSD | server | ☐ |
 | google-genai (Python) | PyPI | | Apache-2.0 (verify) | default LLM client | ☐ |
 | anthropic (Python, optional) | PyPI | | MIT (verify) | optional LLM client | ☐ |
-| Geist, Geist Mono, Noto Sans Telugu/Devanagari | Google Fonts via `next/font/google` (self-hosted at build) | | OFL-1.1 | typography | ☐ OFL per npm `geist` and `@fontsource/noto-sans-telugu` metadata; font licence files not yet read |
+| Geist, Geist Mono | Google Fonts via `next/font/google` (self-hosted at build); upstream github.com/vercel/geist-font | Google Fonts build | OFL-1.1, © 2024 The Geist Project Authors, no Reserved Font Name | UI type; numbers and latency | ☑ `google/fonts` `ofl/geist/OFL.txt`, `ofl/geistmono/OFL.txt` (read 19 Dec 2026) |
+| Noto Sans Telugu, Noto Sans Devanagari | Google Fonts via `next/font/google` (self-hosted at build, not preloaded); upstream github.com/notofonts/telugu, /devanagari | Google Fonts build | OFL-1.1, © 2022 The Noto Project Authors, no Reserved Font Name | Telugu and Hindi script | ☑ `google/fonts` `ofl/notosanstelugu/OFL.txt`, `ofl/notosansdevanagari/OFL.txt` (read 19 Dec 2026) |
 
 Not used (licence conflict with a public OSI-licensed repo): Aceternity UI, React Bits, Origin UI repo root (AGPL-3.0), Tremor (React 18 peer).
 
