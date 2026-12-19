@@ -13,7 +13,7 @@
 | R7 | Tagger mislabels, trust feels arbitrary | Med | Med | Gold set, directive-based persona, visible evidence chips, clamp caps | Codex/Vinay · 14 Jan |
 | R8 | Unreviewed clinical content looks authoritative | Med | High | `DRAFT_UNREVIEWED` flag in UI, clinician sign-off, no numbers/doses | Vinay · 3 Jan |
 | R9 | Persona stereotypes a rural mother | Med | High | Multiple profiles, Telugu-speaking reviewer, avoid dialect caricature | Vinay · 8 Jan |
-| R10 | Toll fraud / abuse of public demo | Med | High | No outbound route, geo permissions, caps, usage triggers, kill switch, subaccount | Claude Code/Codex · 10 Jan |
+| R10 | Toll fraud / abuse of public demo | Med | High | No outbound route, geo permissions, caps, usage triggers, kill switch, scoped API key | Claude Code/Codex · 10 Jan |
 | R11 | Hosting cost/uptime until 16 Feb | Med | Med | Min-instance sizing test; budget; kill switch fallback to text/video | Vinay · 15 Jan |
 | R12 | Devpost facts differ from stored copies | Med | Med | Re-read rules/FAQ live on 17 Dec, 8 Jan, 20 Jan | Vinay |
 | R13 | Tool collisions among three agents | Med | Med | Directory ownership, PRs, worktrees | Vinay |

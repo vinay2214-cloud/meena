@@ -24,7 +24,7 @@ Split screen: phone (or browser call) left, console right. Narration in your own
 | 1:25-1:40 | SMS arrives on phone; web report opens | Descriptive feedback, turn-cited; one strength, one try-differently |
 | 1:40-2:10 | Call 2 from same number; Memory panel shows promise + trait | Meena: "You said you'd come Tuesday… last time you pushed me." You repair; trust recovers; agreement to next step |
 | 2:10-2:30 | Pause button / say "pause" | Meena exits character, handoff card with summary; then **kill the LLM key once**: fixed fallback line, no silence |
-| 2:30-2:50 | Architecture slide (one image) | "Twilio ConversationRelay for voice, code-owned scoring, memory across calls, SMS recap. Evidence for AI practice patients is thin; this is about access, not proven outcomes." |
+| 2:30-2:50 | Architecture slide (one image) | "Twilio ConversationRelay for voice, code-owned scoring, memory across calls, web recap. Evidence for AI practice patients is thin; this is about access, not proven outcomes." |
 | 2:50-3:00 | End card | Number, browser link, repo URL |
 
 Hindi/Telugu 10-second exchange with English subtitles **only if** the 20 Dec benchmark passed and a native speaker approved the lines.
@@ -46,7 +46,7 @@ Hindi/Telugu 10-second exchange with English subtitles **only if** the 20 Dec be
 1. **What it does** (2 sentences): the line, the character, the memory.
 2. **Who it's for and why:** frontline health workers; scarcity of role-play; evidence from the Rajasthan ASHA study; the honest evidence limit.
 3. **How it works:** call flow, event tagging vs code-owned scoring, barge-in, fillers, fallbacks.
-4. **How we use Twilio:** ConversationRelay (voice, STT/TTS, interruptions), Voice JS SDK for browser access, SMS recap, (optional) Agent Connect/Conversation Memory if enabled, subaccount + geo permissions + usage triggers.
+4. **How we use Twilio:** ConversationRelay (voice, STT/TTS, interruptions), Voice JS SDK for browser access, SMS recap (only if the stretch goal ships), (optional) Agent Connect/Conversation Memory if enabled, scoped API key + geo permissions + usage triggers.
 5. **What's new since 1 Dec:** the project was built entirely from 17 Dec 2026; no earlier code reused. List AI coding tools used (Claude Code, Codex, Kiro) and their roles.
 6. **Safety and ethics:** synthetic character, disclosure, no advice, informed refusal valid, content review status, data retention 7 days.
 7. **Challenges:** latency budget, STT in Indian languages, keeping the LLM from owning state.
