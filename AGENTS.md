@@ -14,6 +14,14 @@ Meena is a phone-native practice line where a health worker rehearses a hard imm
 9. **Contracts first.** Change `contracts/` only by PR; frozen on 22 Dec 2026.
 10. **Licences.** Only MIT/Apache-2.0/BSD/ISC third-party code. Record in `THIRD_PARTY_NOTICES.md`. Do not copy code from Aceternity UI, React Bits, Origin UI repo root, or any repo whose LICENSE you have not read.
 
+## Decisions (19 Dec 2026, supersede `docs/**` where they conflict)
+1. **LLM provider.** All model calls go through a provider-neutral `LLMClient` protocol in `server/app/llm/` (e.g. `generate(...)` and `stream(...)` with a timeout). `core/` depends only on the protocol, never on a vendor SDK. Gemini is the default (`LLM_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_MODEL`). Anthropic is optional (`LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`). **No model name is hard-coded in code**; a missing model env var is a startup error, not a silent default.
+2. **SMS recap is a stretch goal, not MVP.** The web recap is the MVP. SMS stays behind `FEATURE_SMS_RECAP=0`; do not build it before the MVP is green.
+3. **Budget.** `DAILY_BUDGET_USD=3`. Exceeding it turns the kill switch on.
+4. **Memory.** SQLite is the default and the only adapter required for MVP. Twilio Conversation Memory is optional (`FEATURE_TWILIO_MEMORY=1`).
+5. **Twilio account.** Use the main Twilio account with a scoped API key; no subaccount. The phone number is pending identity verification, so **G0 echo test is a browser call via the Voice JS SDK + ngrok**, not a PSTN call. PSTN is added once the number is verified.
+6. **Language benchmark G1 is due 20 Dec 2026.** Hindi/Telugu stay off until it passes.
+
 ## Ownership (write access by directory)
 | Path | Owner tool |
 |---|---|
@@ -24,7 +32,9 @@ Meena is a phone-native practice line where a health worker rehearses a hard imm
 If you need a change outside your paths, open an issue or PR comment with the exact request.
 
 ## Stack
-- Server: Python 3.12, FastAPI, uvicorn, pydantic v2, aiosqlite, `twilio`, `anthropic`, sse-starlette. Tests: pytest, pytest-asyncio, jsonschema. Lint: ruff, mypy.
+- Server: Python 3.12, FastAPI, uvicorn, pydantic v2, aiosqlite, `twilio`, sse-starlette; LLM SDKs `google-genai` (default) and `anthropic` (optional), imported only inside `server/app/llm/`. Tests: pytest, pytest-asyncio, jsonschema. Lint: ruff, mypy.
+- LLM: provider-neutral `LLMClient` interface (see Decisions). Default provider Gemini via `GEMINI_API_KEY` + `GEMINI_MODEL`; Anthropic optional via `LLM_PROVIDER=anthropic`.
+- Memory: SQLite (default, always built). Twilio Conversation Memory is an optional adapter behind the same interface, off unless `FEATURE_TWILIO_MEMORY=1`.
 - Web: Next.js 16, React 19, TypeScript strict, Tailwind v4, shadcn/ui, Motion, `@twilio/voice-sdk`. Package manager: pnpm. Lint: eslint, tsc, Playwright.
 - Voice: Twilio ConversationRelay (`<Connect action>` carries `action`, not `<ConversationRelay>`).
 

@@ -23,7 +23,7 @@
 1. Create the public GitHub repo `meena`, add MIT `LICENSE`, copy this pack to the root, commit.
 2. Submit the **$25 promo code form** (link in the PRD) today. Fulfilment pauses 23 Dec-4 Jan.
 3. Re-read the live Devpost rules and FAQ. This pack's facts came from stored copies and your pasted rules.
-4. Upgrade Twilio, create the `meena-prod` subaccount, buy a US number. Trial accounts cannot use ConversationRelay.
+4. Upgrade Twilio and create a scoped API key on the main account (no subaccount). Buy a US number; it is pending identity verification, so test with browser calls (Voice JS SDK + ngrok) until then. Trial accounts cannot use ConversationRelay.
 5. In Claude Code, paste prompt **C0** (docs/06 §7). In Kiro, open the repo and run prompt **K0**. In Codex, paste **X0**.
 6. Copy `.env.example` to `.env` and fill it. Never commit `.env`.
 

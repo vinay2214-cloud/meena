@@ -21,7 +21,7 @@ Owner: Codex (writes and runs), Vinay (gold labels, human testing, clinical revi
 
 | Gate | Date | Pass criteria |
 |---|---|---|
-| G0 Walking skeleton | 19 Dec | Echo call works PSTN + browser; signature failure returns 403; CI green |
+| G0 Walking skeleton | 19 Dec | Echo call works from the browser (Voice JS SDK + ngrok); PSTN deferred until the number passes identity verification; signature failure returns 403; CI green |
 | G1 Benchmark | 20 Dec | 20-phrase real-phone test per language with results table; decision recorded |
 | G2 Core loop | 3 Jan | Text-twin conversation produces correct trust/stance changes; barge-in truncation test passes |
 | G3 Access hardening | 10 Jan | Kill switch, caps, no-outbound test, token TTL test all pass; budget alarm fires in a drill |

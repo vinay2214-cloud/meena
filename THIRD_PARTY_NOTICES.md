@@ -17,6 +17,8 @@ This project is MIT-licensed. For every third-party component copied or installe
 | @twilio/voice-sdk | npm | | Apache-2.0 (npm; verify) | browser calling | ☐ |
 | twilio (Python) | PyPI | | MIT | Twilio helpers | ☐ |
 | FastAPI, pydantic, uvicorn | PyPI | | MIT/BSD | server | ☐ |
+| google-genai (Python) | PyPI | | Apache-2.0 (verify) | default LLM client | ☐ |
+| anthropic (Python, optional) | PyPI | | MIT (verify) | optional LLM client | ☐ |
 | Geist, Noto Sans Telugu/Devanagari | fonts | | OFL | typography | ☐ |
 
 Not used (licence conflict with a public OSI-licensed repo): Aceternity UI, React Bits, Origin UI repo root (AGPL-3.0), Tremor (React 18 peer).
@@ -25,7 +27,7 @@ Not used (licence conflict with a public OSI-licensed repo): Aceternity UI, Reac
 - Claude Code: server implementation, integration.
 - Codex: adversarial tests, code review, security review.
 - Kiro: specifications and frontend implementation.
-- Anthropic Claude models at runtime: tagger, persona, feedback writer.
+- LLM at runtime via the provider-neutral `LLMClient`: Google Gemini (default) or Anthropic Claude (optional): tagger, persona, feedback writer.
 Human-authored: product idea decisions, clinical wording review, demo narration, Devpost description.
 
 ## Data sources for content

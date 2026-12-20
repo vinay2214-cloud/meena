@@ -23,7 +23,7 @@ Principle: **model proposes, code disposes.** The LLM tags what happened and spe
  │   ├─ Persona        (LLM B: streams Meena's reply conditioned on StateEngine)       │
  │   ├─ MemoryStore    (SQLite adapter | Twilio Memory adapter)                        │
  │   ├─ FeedbackWriter (post-call LLM from event ledger only)                          │
- │   └─ Notifier       (SMS recap, SSE bus)                                            │
+ │   └─ Notifier       (SSE bus; SMS recap is stretch)                                 │
  └──────────────┬─────────────────────────────────────────────┬────────────────────────┘
                 │ SQLite (WAL)                                │ SSE
                 ▼                                             ▼
@@ -44,7 +44,8 @@ Principle: **model proposes, code disposes.** The LLM tags what happened and spe
 | `server/app/core/persona.py` | Builds Meena prompt from state + scenario + memory; streams | Max 2 short sentences/turn; no stage directions |
 | `server/app/core/safety.py` | Output filter, pause detector, silence timers, fallbacks | Every failure path speaks or texts |
 | `server/app/memory/` | `MemoryStore` protocol; `sqlite_store.py`; `twilio_store.py` (optional) | Same interface for both |
-| `server/app/feedback/writer.py` | Post-call feedback from ledger; SMS recap text | Cites turn numbers; describes, does not grade |
+| `server/app/llm/` | `LLMClient` protocol; `gemini_client.py` (default), `anthropic_client.py` (optional) | Only place that imports an LLM SDK; model from env, never hard-coded |
+| `server/app/feedback/writer.py` | Post-call feedback from ledger; web recap (SMS recap text is stretch) | Cites turn numbers; describes, does not grade |
 | `server/app/api/` | REST + SSE for web, token minting, admin | Admin by `ADMIN_TOKEN` |
 | `server/app/infra/limits.py` | Per-IP, daily budget, per-call duration, kill switch | Fail closed |
 | `web/` | Next.js console (see `04-UX-UI-SPEC.md`) | Reads only from `/api` and `/sse` |
@@ -56,9 +57,8 @@ Principle: **model proposes, code disposes.** The LLM tags what happened and spe
 | Layer | Choice | Reason / fallback |
 |---|---|---|
 | Voice transport | **Twilio ConversationRelay** | Handles STT/TTS/turn-taking/barge-in; fastest to a polished call. TAC adapter optional (memory + SMS) |
-| Server | Python 3.12, FastAPI, uvicorn[standard], `twilio`, `anthropic`, pydantic v2, aiosqlite, sse-starlette | Async WebSocket + SSE; strong typing |
-| LLM live | Anthropic Haiku-class (`LLM_MODEL_LIVE`, default `claude-haiku-5-5`) | Low TTFT; swap via env |
-| LLM feedback | Sonnet-class (`LLM_MODEL_FEEDBACK`, default `claude-sonnet-5-5`) | Used once per call, off the hot path |
+| Server | Python 3.12, FastAPI, uvicorn[standard], `twilio`, `google-genai` (default), `anthropic` (optional), pydantic v2, aiosqlite, sse-starlette | Async WebSocket + SSE; strong typing |
+| LLM | Provider-neutral `LLMClient`; Gemini default (`LLM_PROVIDER=gemini`, `GEMINI_MODEL`), Anthropic optional (`ANTHROPIC_MODEL`) | One model for live and feedback for now; no default model in code, missing env is a startup error |
 | STT/TTS | en-IN: Deepgram nova-3 + ElevenLabs (Twilio defaults); te-IN: Google STT + Google TTS (defaults); hi-IN: Deepgram + ElevenLabs | Benchmark on a real phone by 20 Dec; English fallback |
 | DB | SQLite (WAL) via aiosqlite | One file, backups = copy; swap to Postgres is out of scope |
 | Web | Next.js 16, React 19, Tailwind v4, shadcn/ui, shadcn charts (Recharts 3), Motion, lucide, `@twilio/voice-sdk` | See UI spec; verify versions at scaffold time |
@@ -92,7 +92,7 @@ On `{"type":"interrupt","utteranceUntilInterrupt":"…"}`:
 5. Tune with `interruptSensitivity` and `ignoreBackchannel` so "hmm" does not cut Meena off.
 
 ### Silence ("silence is failure")
-- 6 s after Meena finishes with no `prompt`: one in-character nudge. 12 s: second nudge. 20 s: graceful close and SMS/web recap.
+- 6 s after Meena finishes with no `prompt`: one in-character nudge. 12 s: second nudge. 20 s: graceful close and web recap.
 - No `text` ever stays unsent more than 1.2 s without a filler or fallback.
 
 ### Failures
@@ -148,7 +148,7 @@ Adapters: **SQLite** (default, always built) and **Twilio Conversation Memory/Or
 | Limits | 3 browser calls/IP/hour, 40 calls/day global (configurable), `MAX_CALL_SECONDS=240` |
 | Budget | Usage triggers + `DAILY_BUDGET_USD`; when exceeded → kill switch auto-on |
 | Kill switch | `KILL_SWITCH=1` env or admin toggle (DB flag); both channels respond with "demo busy; use the text twin or watch the video" |
-| Twilio | Dedicated **subaccount** with scoped API key; geo permissions; signature validation; no secrets in repo |
+| Twilio | **Main account** (no subaccount) with scoped API key; geo permissions; signature validation; no secrets in repo |
 | Text twin | Same pipeline, no Twilio cost, always available as testing fallback |
 
 Reason: a public outbound-call endpoint on a Twilio demo cost one team $971.50 in about four hours (Twilio's own case study). Never repeat that pattern.

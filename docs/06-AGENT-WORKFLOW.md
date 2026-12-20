@@ -26,11 +26,11 @@ You are the product owner and the only human. Three coding tools work in one rep
 | # | Action | Who | Done when |
 |---|---|---|---|
 | 1 | Request **$25 promo code** via the Twilio hackathon form (fulfilment pauses 23 Dec-4 Jan; takes 3 business days) | Vinay | form submitted (18 Dec at the latest) |
-| 2 | Upgrade Twilio account; accept AI/ML addendum; create **subaccount** `meena-prod` + scoped API key | Vinay | echo call works |
-| 3 | Buy a US voice number; configure TwiML App | Vinay | number answers |
+| 2 | Upgrade Twilio account; accept AI/ML addendum; create a scoped API key on the **main account** (no subaccount) | Vinay | browser echo call works |
+| 3 | Buy a US voice number (pending identity verification); configure TwiML App for Voice SDK browser calls via ngrok | Vinay | TwiML App reaches ngrok; number answers once verified |
 | 4 | Create GitHub repo `meena` (public, MIT), enable branch protection, install Codex GitHub review | Vinay | repo exists |
 | 5 | Copy this pack into the repo root; commit as "chore: add doc pack" | Vinay | |
-| 6 | Create Anthropic API key (spend limit set), ngrok fixed domain | Vinay | `.env` filled |
+| 6 | Create Gemini API key (spend limit set; Anthropic key optional), ngrok fixed domain | Vinay | `.env` filled |
 | 7 | Open Kiro on the repo; let it read steering; run the spec in `.kiro/specs/meena-core` (see §6) | Vinay + Kiro | tasks listed |
 | 8 | Start Claude Code in plan mode on `server/` (prompt C0 below) | Vinay + CC | skeleton PR |
 | 9 | Register hackathon on Devpost with your account; re-read rules/FAQ live | Vinay | registered |
@@ -62,7 +62,7 @@ Scripts, recording, README, architecture diagram, Devpost text.
 | **17-19 Dec** | Gates and walking skeleton | Run spec; scaffold `web/` with tokens + shell | Skeleton: `/twiml`, relay echo, signature check, SSE heartbeat, Dockerfile | Contract tests; CI workflow; AGENTS review rules | Day-0 list; clinician + Telugu reviewer lined up |
 | **20-22 Dec** | Benchmark; **freeze contracts** | Console with mocked SSE | Event schema, DB migrations, memory interface, text twin | Gold set scaffolding; 20-phrase benchmark script | Run benchmark on a real phone; Memory check (21 Dec); sign contracts |
 | **23 Dec-3 Jan** | Core loop works in English | Judge console, orb fallback, transcript, panels | Tagger, state engine, persona stream, safety gate, barge-in truncation, fillers | 40 adversarial scripts; review every PR | Fact sheet to clinician; label 60 turns |
-| **4-10 Jan** | Memory, SMS, pause, judge access | Report, memory, about, admin; WebGL orb | Memory persistence, feedback writer, SMS, pause/handoff, token endpoint, limits, kill switch, deploy | Abuse/fraud tests; latency harness; security review | Deploy; `9 Jan`: decide FHIR stretch (default no); Telugu reviewer |
+| **4-10 Jan** | Memory, pause, judge access (SMS recap is stretch) | Report, memory, about, admin; WebGL orb | Memory persistence, feedback writer, SMS (stretch), pause/handoff, token endpoint, limits, kill switch, deploy | Abuse/fraud tests; latency harness; security review | Deploy; `9 Jan`: decide FHIR stretch (default no); Telugu reviewer |
 | **11-14 Jan** | Tune and **freeze 14 Jan** | Polish, Lighthouse, a11y fixes | Latency tuning, voice/provider tuning, bug fixes | Regression, red-team, fresh-clone | 5 role-play testers; collect notes |
 | **15-19 Jan** | Record | Fix visuals only | Bug fixes only | Verify README setup | Record ≥ 3 takes; write description |
 | **20-22 Jan** | Submit | | | Final fresh-clone + licence check | Submit **22 Jan** |
@@ -107,7 +107,7 @@ Write unit tests for StateEngine thresholds and the output filter. Open a PR; re
 ### C2 · memory, feedback, handoff
 ```
 Implement MemoryStore (sqlite adapter), promises/traits extraction wiring, FeedbackWriter
-(post-call, ledger only, cites turns), SMS recap via Twilio (skip when number not deliverable),
+(post-call, ledger only, cites turns), SMS recap via Twilio only as a stretch goal behind FEATURE_SMS_RECAP (skip when number not deliverable),
 pause detection + end.handoffData + /connect-action. Add retention job (7 days) and DELETE /api/memory.
 ```
 

@@ -53,7 +53,7 @@ Design rule: **every feature must be legible to the judge without clinical knowl
 3. Meena answers in character with her primary concern (scenario S1: fear of fever after the last shot).
 4. Each trainee turn is tagged into events; code updates trust and stance; Meena's reply changes accordingly.
 5. The call ends by (a) agreed next step, (b) deferral, (c) respected refusal, (d) Meena ending the call in character after sustained pressure, (e) pause/handoff, or (f) time limit with a graceful close.
-6. A recap with descriptive feedback is shown on the web and sent by SMS where deliverable.
+6. A recap with descriptive feedback is shown on the web. Sending it by SMS is a stretch goal, not MVP.
 
 ### 5.2 Call 2 (the memory moment)
 Same number or browser identity. Meena opens with continuity: "You said you'd come on Tuesday… last time you pushed me." Traits and promises are visible in the Memory panel. A repair attempt raises trust faster (but still not guaranteed).
@@ -80,7 +80,7 @@ Same number or browser identity. Meena opens with continuity: "You said you'd co
 | FR-13 | Kill switch (env + admin) disables `/twiml` and token minting with a friendly message | P0 |
 | FR-14 | Caps: per-IP, per-day budget, per-call max duration (default 240 s) | P0 |
 | FR-15 | Text twin: same pipeline over `/ws/text` and a chat page, zero Twilio cost | P1 |
-| FR-16 | SMS recap to verified/US numbers; web recap always | P1 |
+| FR-16 | Web recap always (MVP). SMS recap to verified/US numbers is a stretch goal behind `FEATURE_SMS_RECAP` | P1 web / Stretch SMS |
 | FR-17 | Pause + human handoff via `end.handoffData` and `<Connect action>` → `<Dial>` | P1 |
 | FR-18 | Language menu; Hindi/Telugu per benchmark gate | P1 |
 | FR-19 | "Forget me" deletes all data for the caller; auto-delete after 7 days | P1 |
@@ -95,7 +95,7 @@ Same number or browser identity. Meena opens with continuity: "You said you'd co
 |---|---|
 | Responsiveness | First spoken token ≤ 1.5 s p50 after end of trainee speech (server-side measure ≤ 900 ms p50); filler by 700 ms |
 | Reliability | 99% of judged calls reach a coherent close; zero silent failures (all failure paths speak or text) |
-| Security | Signature checks, secrets in env only, geo permissions on, outbound off, rate limits, scoped subaccount keys, no PII in logs |
+| Security | Signature checks, secrets in env only, geo permissions on, outbound off, rate limits, scoped API keys on the main account (no subaccount), no PII in logs |
 | Privacy | Synthetic persona; trainee identity hashed; transcripts auto-deleted at 7 days; explicit consent screen; no audio storage |
 | Accessibility | WCAG 2.2 AA on web; live captions always on; keyboard operable; reduced-motion orb fallback |
 | Cost | ≤ $0.45 per 4-minute call all-in; hard stop at daily budget |
@@ -148,9 +148,9 @@ Known weakest criterion: **Potential Impact**. Mitigate with honest framing, nam
 ## 12. Dependencies and assumptions
 
 - Twilio account upgraded (trial cannot run ConversationRelay); $25 promo code requested by 18 Dec; code expires 25 Jan.
-- US voice-capable number purchasable from an India-based account (unverified; test 18 Dec).
+- US voice-capable number pending identity verification; until verified, calls are browser-only (Voice JS SDK + ngrok).
 - Deepgram/ElevenLabs/Google speech through ConversationRelay for en-IN/hi-IN/te-IN (Telugu accuracy unverified).
-- Anthropic API access (Haiku-class live; Sonnet-class for feedback).
+- LLM API access through a provider-neutral `LLMClient`: Gemini by default (`GEMINI_API_KEY`, `GEMINI_MODEL`), Anthropic optional. One model for live and feedback for now; no model name hard-coded.
 - Devpost facts come from stored copies; re-read rules, FAQ, and gallery live before submitting.
 - Neither employer nor university claims the work (confirm).
 
