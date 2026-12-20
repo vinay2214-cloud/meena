@@ -1,15 +1,20 @@
 # Placeholder targets. Claude Code owns this file; fill in as the server and web app appear.
+# The server venv lives on the home disk: installs fail on exFAT drives, where macOS adds "._*" files.
+export UV_PROJECT_ENVIRONMENT ?= $(HOME)/.cache/meena/$(notdir $(CURDIR))-venv
+
 .PHONY: dev check check-server check-web adversarial gold
 
+# Server only for now; run the web app with `pnpm --dir web dev`. Needs a filled-in .env.
 dev:
-	@echo "TODO: run server (uvicorn) and web (pnpm dev)"
+	cd server && uv run uvicorn app.main:create_app --factory --reload --port 8000 --env-file ../.env
 
 check: check-server check-web
 
-# Server checks. Skipped with a notice until server/pyproject.toml exists (cc/skeleton adds it).
+# Server checks. Skipped with a notice when server/pyproject.toml is missing.
 check-server:
 	@if [ -f server/pyproject.toml ]; then \
-		cd server && ruff check . && ruff format --check . && mypy app && pytest; \
+		cd server && uv sync --locked && uv run ruff check . && uv run ruff format --check . \
+			&& uv run mypy app tests && uv run pytest; \
 	else \
 		echo "check-server: SKIPPED (no server/pyproject.toml yet)"; \
 	fi
