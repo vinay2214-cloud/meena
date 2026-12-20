@@ -1,0 +1,92 @@
+/*
+ * Meena design tokens: "Calm clinic at dusk".
+ * Source: docs/04-UX-UI-SPEC.md §2. Token names and hex values match the spec table.
+ * Change values here only. Components reach them through the Tailwind theme in
+ * app/globals.css, which also maps shadcn/ui's variable names onto these tokens.
+ *
+ * Contrast is checked by `pnpm check:contrast` (scripts/check-contrast.mjs).
+ * Limits found by that check (spec values kept as-is):
+ *   - --accent is a fill, never body text on light backgrounds (2.0:1). Put --on-accent on it.
+ *   - --success as text needs --bg or --surface in light mode (4.3:1 on --surface-2).
+ *   - --cool and --warm are orb tints, not text colours.
+ */
+
+/* Theme-independent */
+:root {
+  /* Orb tint, guarded (low trust) -> open (high trust). Same in both themes. */
+  --cool: #64748b;
+  --warm: #f59e0b;
+
+  /* Radius: 16 px cards, 12 px controls */
+  --radius-card: 16px;
+  --radius-control: 12px;
+
+  /* Type scale: 12 / 14 / 16 / 20 / 28 / 40 */
+  --text-size-xs: 0.75rem;
+  --text-size-sm: 0.875rem;
+  --text-size-base: 1rem;
+  --text-size-lg: 1.25rem;
+  --text-size-title: 1.75rem;
+  --text-size-display: 2.5rem;
+
+  /* Motion: 150-250 ms; nothing over 400 ms except the orb idle loop */
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 250ms;
+  --duration-max: 400ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Light */
+:root {
+  color-scheme: light;
+
+  --bg: #faf7f2;
+  --surface: #ffffff;
+  --surface-2: #f2ede4;
+  --text: #14213d;
+  --muted: #5b6678;
+  --primary: #0f766e;
+  --accent: #f59e0b;
+  --danger: #b42318;
+  --success: #15803d;
+
+  /* Text placed on a filled colour */
+  --on-primary: #ffffff;
+  --on-accent: #14213d;
+  --on-danger: #ffffff;
+
+  /* 1 px hairline: --text at 8% */
+  --hairline: rgb(20 33 61 / 0.08);
+  /* Form-control outline; needs 3:1 against --surface (WCAG 1.4.11) */
+  --control-border: #848d9e;
+
+  /* Soft 1-2 layer shadows */
+  --shadow-card: 0 1px 2px rgb(20 33 61 / 0.06), 0 4px 16px rgb(20 33 61 / 0.05);
+  --shadow-raised: 0 2px 4px rgb(20 33 61 / 0.08), 0 12px 32px rgb(20 33 61 / 0.1);
+}
+
+/* Dark */
+.dark {
+  color-scheme: dark;
+
+  --bg: #0e1522;
+  --surface: #151f32;
+  --surface-2: #1b2840;
+  --text: #eaf0fa;
+  --muted: #9aa8c0;
+  --primary: #2dd4bf;
+  --accent: #fbbf24;
+  --danger: #f97066;
+  --success: #4ade80;
+
+  --on-primary: #0e1522;
+  --on-accent: #0e1522;
+  --on-danger: #0e1522;
+
+  --hairline: rgb(234 240 250 / 0.08);
+  --control-border: #5f6e88;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.25);
+  --shadow-raised: 0 2px 4px rgb(0 0 0 / 0.35), 0 12px 32px rgb(0 0 0 / 0.4);
+}
