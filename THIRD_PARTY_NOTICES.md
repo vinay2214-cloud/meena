@@ -21,8 +21,20 @@ This project is MIT-licensed. For every third-party component copied or installe
 | LiveKit Agents UI visuals (optional) | github.com/livekit/components-js | | Apache-2.0 (npm) | visualiser | ☐ read LICENSE, NOTICE |
 | shadcn AI Elements | via shadcn registry | | Apache-2.0 (npm) | message bubbles | ☐ |
 | @twilio/voice-sdk | npm | | Apache-2.0 (npm; verify) | browser calling | ☐ |
-| twilio (Python) | PyPI | | MIT | Twilio helpers | ☐ |
-| FastAPI, pydantic, uvicorn | PyPI | | MIT/BSD | server | ☐ |
+| twilio (Python) | github.com/twilio/twilio-python | 9.14.1 | MIT | TwiML builders, signature validation (`server/`) | ☑ `LICENSE` |
+| FastAPI | github.com/fastapi/fastapi | 0.168.3 | MIT | server framework | ☑ `LICENSE` |
+| pydantic | github.com/pydantic/pydantic | 2.14.4 | MIT | settings and message validation | ☑ `LICENSE` |
+| uvicorn | github.com/Kludex/uvicorn | 0.58.0 | BSD-3-Clause | ASGI server | ☑ `LICENSE.md` |
+| sse-starlette | github.com/sysid/sse-starlette | 4.0.1 | BSD-3-Clause | server-sent events | ☑ `LICENSE` |
+| PyYAML | github.com/yaml/pyyaml | 6.0.5 | MIT | reads `content/*.yaml` | ☑ `LICENSE` |
+| httpx2 (dev) | github.com/pydantic/httpx2 | 2.18.1 | BSD-3-Clause | used by Starlette's `TestClient` | ☑ `LICENSE.md` |
+| pytest (dev) | github.com/pytest-dev/pytest | 9.2.0 | MIT | tests | ☑ `LICENSE` |
+| ruff (dev) | github.com/astral-sh/ruff | 0.17.8 | MIT | lint, format | ☑ `LICENSE` |
+| mypy (dev) | github.com/python/mypy | 2.5.0 | MIT (bundled typeshed: Apache-2.0) | type checks | ☑ `LICENSE` |
+| types-PyYAML (dev) | github.com/python/typeshed | 6.0.12.20261220 | Apache-2.0 | type stubs | ☑ `LICENSE` |
+| certifi (transitive, via twilio) | PyPI | 2026.11.20 | **MPL-2.0** | CA bundle, unmodified; outside the AGENTS.md rule 10 list, needs a decision | ☐ |
+| pathspec (dev, transitive, via mypy) | PyPI | 1.1.1 | **MPL-2.0** | not shipped; same question | ☐ |
+| aiohappyeyeballs, typing_extensions (transitive) | PyPI | 2.7.1, 4.16.0 | PSF-2.0 | same question | ☐ |
 | google-genai (Python) | PyPI | | Apache-2.0 (verify) | default LLM client | ☐ |
 | anthropic (Python, optional) | PyPI | | MIT (verify) | optional LLM client | ☐ |
 | Geist, Geist Mono | Google Fonts via `next/font/google` (self-hosted at build); upstream github.com/vercel/geist-font | Google Fonts build | OFL-1.1, © 2024 The Geist Project Authors, no Reserved Font Name | UI type; numbers and latency | ☑ `google/fonts` `ofl/geist/OFL.txt`, `ofl/geistmono/OFL.txt` (read 19 Dec 2026). Shipped verbatim as `web/public/licenses/Geist-OFL.txt`, `GeistMono-OFL.txt` (served at `/licenses/`) |
