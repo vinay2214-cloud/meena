@@ -48,6 +48,13 @@ def test_failed_session_is_never_silent(client: TestClient, sign: Sign) -> None:
     assert root[0].text == LINES.system_trouble
 
 
-def test_normal_end_hangs_up(client: TestClient, sign: Sign) -> None:
-    root = _post(client, sign, "/connect-action", SessionStatus="ended")
+def test_caller_hang_up_just_hangs_up(client: TestClient, sign: Sign) -> None:
+    root = _post(client, sign, "/connect-action", SessionStatus="completed")
     assert [child.tag for child in root] == ["Hangup"]
+
+
+def test_server_ended_session_speaks_closing_line(client: TestClient, sign: Sign) -> None:
+    for handoff in ('{"reason": "time_limit"}', '{"reason": "idle"}', "not json", ""):
+        root = _post(client, sign, "/connect-action", SessionStatus="ended", HandoffData=handoff)
+        assert [child.tag for child in root] == ["Say", "Hangup"]
+        assert root[0].text == LINES.time_close

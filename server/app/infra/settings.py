@@ -17,6 +17,10 @@ class Settings(BaseModel):
     twilio_auth_token: SecretStr = Field(min_length=1)
     public_host: str
     kill_switch: bool = False
+    max_call_seconds: float = Field(default=240, gt=0)
+    relay_idle_seconds: float = Field(default=20, gt=0)
+    sse_max_connections: int = Field(default=20, gt=0)
+    sse_max_seconds: float = Field(default=600, gt=0)
 
     @field_validator("public_host")
     @classmethod

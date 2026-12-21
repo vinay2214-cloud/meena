@@ -48,6 +48,19 @@ def test_handshake_rejects_wrong_token(client: TestClient, sign: Sign) -> None:
         pass
 
 
+def test_handshake_rejects_unsigned_query_string(client: TestClient, sign: Sign) -> None:
+    with (
+        pytest.raises(WebSocketDisconnect),
+        client.websocket_connect("/ws/relay?x=1", headers=sign(WSS)),
+    ):
+        pass
+
+
+def test_handshake_query_string_is_signed(client: TestClient, sign: Sign) -> None:
+    with client.websocket_connect("/ws/relay?x=1", headers=sign(f"{WSS}?x=1")):
+        pass
+
+
 @pytest.mark.parametrize("url", [WSS, f"{WSS}/"])
 def test_handshake_accepts_valid_signature(client: TestClient, sign: Sign, url: str) -> None:
     with client.websocket_connect("/ws/relay", headers=sign(url)):

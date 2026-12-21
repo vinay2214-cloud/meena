@@ -43,11 +43,16 @@ async def require_twilio_signature(request: Request) -> TwilioParams:
 
 
 def is_signed_handshake(websocket: WebSocket) -> bool:
-    """Check a WebSocket handshake; Twilio may sign the URL with a trailing slash."""
+    """Check a WebSocket handshake against its full URL, query string included.
+
+    Twilio may sign the path with or without a trailing slash, so both are tried.
+    """
     signature = websocket.headers.get(SIGNATURE_HEADER)
     if not signature:
         return False
     settings: Settings = websocket.app.state.settings
-    url = f"wss://{settings.public_host}{websocket.url.path.rstrip('/')}"
+    base = f"wss://{settings.public_host}{websocket.url.path.rstrip('/')}"
+    query = f"?{websocket.url.query}" if websocket.url.query else ""
     empty: TwilioParams = ImmutableMultiDict()
-    return any(_is_valid(settings, u, empty, signature) for u in (url, f"{url}/"))
+    urls = (f"{base}{query}", f"{base}/{query}")
+    return any(_is_valid(settings, url, empty, signature) for url in urls)

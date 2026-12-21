@@ -1,5 +1,6 @@
 """Signed Twilio webhooks. Nothing here can place a call."""
 
+import json
 import logging
 from typing import Annotated
 
@@ -10,6 +11,7 @@ from app.infra.logging import log_event
 from app.infra.settings import Settings
 from app.infra.twilio_signature import TwilioParams, require_twilio_signature
 from app.relay.twiml import hangup_twiml, relay_twiml, say_and_hangup_twiml
+from app.relay.ws_relay import END_REASONS
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -41,8 +43,22 @@ async def connect_action(request: Request, params: SignedParams) -> Response:
         "connect_action",
         call_sid=params.get("CallSid"),
         session_status=status,
+        end_reason=_end_reason(params.get("HandoffData")),
         error_code=params.get("ErrorCode"),
     )
     if status == "failed":
         return _xml(say_and_hangup_twiml(lines.system_trouble))
+    if status == "ended":
+        # Only this server ends a session today (time limit or idle). The closing
+        # line is spoken here, not over the socket, so the hang-up cannot cut it off.
+        return _xml(say_and_hangup_twiml(lines.time_close))
     return _xml(hangup_twiml())
+
+
+def _end_reason(handoff_data: str | None) -> str | None:
+    """Our own reason code from HandoffData, for logs; anything else is dropped."""
+    try:
+        reason = json.loads(handoff_data or "{}").get("reason")
+    except (ValueError, AttributeError):
+        return None
+    return reason if reason in END_REASONS else None
