@@ -117,6 +117,37 @@ outputs.push([
   `${banner(fixtureSource)}\nexport const sseStreamFixture: readonly string[] = ${JSON.stringify(lines, null, 2)};\n`,
 ]);
 
+// Fact sources for the fact badges (read-only use of content/fact_sheet.yaml). A strict reader for
+// the sheet's flat list shape; any other line in the `facts:` block is an error, not a guess.
+const factSource = "content/fact_sheet.yaml";
+const factFields = new Set(["id", "statement", "source", "url", "status"]);
+const facts = [];
+let inFacts = false;
+for (const [n, line] of readFileSync(join(contractsDir, "..", factSource), "utf8").split("\n").entries()) {
+  if (/^\S/.test(line)) inFacts = /^facts:\s*(#.*)?$/.test(line);
+  if (!inFacts || /^facts:/.test(line) || /^\s*(#.*)?$/.test(line)) continue;
+  const m = line.match(/^\s{2}(- )?\s*([a-z_]+):\s*(?:"((?:[^"\\]|\\.)*)"|([^#"]*?))\s*(#.*)?$/);
+  if (!m || !factFields.has(m[2])) throw new Error(`${factSource}:${n + 1}: unexpected line in facts`);
+  const value = m[3] !== undefined ? JSON.parse(`"${m[3]}"`) : m[4];
+  if (m[1]) facts.push({});
+  if (!facts.length) throw new Error(`${factSource}:${n + 1}: field before the first "- id:"`);
+  facts.at(-1)[m[2]] = value;
+}
+for (const f of facts) {
+  if (!/^F\d{2}$/.test(f.id ?? "") || !f.source || !/^https:\/\//.test(f.url ?? "") || !f.status) {
+    throw new Error(`${factSource}: fact ${f.id ?? "?"} needs id, source, an https url and status`);
+  }
+}
+outputs.push([
+  "facts.ts",
+  // Statements are left out on purpose: the sheet is unreviewed and the UI cites sources only.
+  `${banner(factSource)}\nexport interface FactInfo {\n  source: string;\n  url: string;\n  status: string;\n}\n\nexport const FACTS: Readonly<Record<string, FactInfo>> = ${JSON.stringify(
+    Object.fromEntries(facts.map((f) => [f.id, { source: f.source, url: f.url, status: f.status }])),
+    null,
+    2,
+  )};\n`,
+]);
+
 let stale = 0;
 for (const [file, content] of outputs) {
   const path = join(outDir, file);
