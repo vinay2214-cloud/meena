@@ -1,6 +1,9 @@
+import asyncio
 import json
 import logging
 import time
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -55,6 +58,75 @@ def test_twilio_error_frame_speaks_system_trouble(client: TestClient, sign: Sign
 
 
 @pytest.mark.parametrize(
+    ("raw", "speaks", "spoke"),
+    [
+        ('{"type": "prompt", "voicePrompt": "Hi"}', "Hi", True),
+        ('{"type": "prompt", "voicePrompt": "Hi", "last": false}', None, True),
+        ('{"type": "prompt", "voicePrompt": " "}', LINES.bad_line, False),
+        ('{"type": "setup"}', None, False),
+        ('{"type": "dtmf", "digit": "1"}', None, False),
+        ('{"type": "info"}', None, False),
+        ('{"type": "brand-new"}', None, False),
+        ('{"type": "error"}', LINES.system_trouble, False),
+        ("{not json", LINES.bad_line, False),
+    ],
+)
+def test_reply_rules(raw: str, speaks: str | None, spoke: bool) -> None:
+    assert ws_relay.reply_to(raw, LINES) == Reply(speaks, caller_spoke=spoke)
+
+
+class StalledSocket:
+    """A peer that never takes a frame."""
+
+    async def send_json(self, _payload: object) -> None:
+        await asyncio.Event().wait()
+
+    async def receive(self) -> dict[str, object]:
+        await asyncio.Event().wait()
+        raise AssertionError
+
+    async def close(self) -> None:
+        await asyncio.Event().wait()
+
+
+@pytest.mark.parametrize(
+    "send",
+    [
+        lambda ws: ws_relay._speak(ws, "Hi"),
+        lambda ws: ws_relay._end_session(ws, "idle"),
+    ],
+)
+def test_stalled_peer_cannot_hold_the_handler(
+    monkeypatch: pytest.MonkeyPatch, send: Callable[[Any], Awaitable[None]]
+) -> None:
+    monkeypatch.setattr(ws_relay, "SEND_TIMEOUT_SECONDS", 0.05)
+
+    async def run() -> float:
+        start = time.monotonic()
+        with pytest.raises(ws_relay.SendTimeoutError):
+            await send(StalledSocket())
+        return time.monotonic() - start
+
+    assert asyncio.run(run()) < 1
+
+
+def test_end_session_closes_a_peer_that_stays_open(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ws_relay, "SEND_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(ws_relay, "END_GRACE_SECONDS", 0.05)
+    closed: list[bool] = []
+
+    class SilentPeer(StalledSocket):
+        async def send_json(self, _payload: object) -> None:
+            return None
+
+        async def close(self) -> None:
+            closed.append(True)
+
+    asyncio.run(ws_relay._end_session(SilentPeer(), "idle"))  # type: ignore[arg-type]
+    assert closed == [True]
+
+
+@pytest.mark.parametrize(
     "raw", ['{"type": "brand-new"}', '{"type": "brand-new", "voicePrompt": 5}', '{"other": 1}']
 )
 def test_unknown_or_odd_types_never_crash(client: TestClient, sign: Sign, raw: str) -> None:
@@ -105,14 +177,40 @@ def test_idle_caller_gets_closed(settings: Settings, sign: Sign) -> None:
         assert ws.receive_json() == _end("idle")
 
 
-def test_non_caller_frames_do_not_keep_a_call_alive(settings: Settings, sign: Sign) -> None:
+@pytest.mark.parametrize(
+    "frame",
+    [
+        {"type": "setup", "callSid": "CA0"},
+        {"type": "info", "name": "x"},
+        {"type": "dtmf", "digit": "1"},
+        {"type": "interrupt", "utteranceUntilInterrupt": "x"},
+        {"type": "brand-new"},
+        {"type": "prompt", "voicePrompt": " ", "last": False},
+    ],
+)
+def test_only_caller_speech_keeps_a_call_alive(
+    settings: Settings, sign: Sign, frame: dict[str, object]
+) -> None:
     with (
-        _timed_client(settings, relay_idle_seconds=0.3) as client,
+        _timed_client(settings, relay_idle_seconds=0.4) as client,
         client.websocket_connect("/ws/relay", headers=sign(URL)) as ws,
     ):
-        for _ in range(3):
-            ws.send_json({"type": "info", "name": "x"})
+        for _ in range(8):  # 0.8 s of frames, twice the idle limit
+            ws.send_json(frame)
+            time.sleep(0.1)
         assert ws.receive_json() == _end("idle")
+
+
+def test_partial_prompts_keep_a_call_alive(settings: Settings, sign: Sign) -> None:
+    with (
+        _timed_client(settings, relay_idle_seconds=0.4) as client,
+        client.websocket_connect("/ws/relay", headers=sign(URL)) as ws,
+    ):
+        for _ in range(8):
+            ws.send_json({"type": "prompt", "voicePrompt": "I was", "last": False})
+            time.sleep(0.1)
+        ws.send_json({"type": "prompt", "voicePrompt": "I was saying", "last": True})
+        assert ws.receive_json() == _text("I was saying")
 
 
 def test_call_time_limit_ends_an_active_call(settings: Settings, sign: Sign) -> None:
