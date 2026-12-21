@@ -11,6 +11,7 @@ This project is MIT-licensed. For every third-party component copied or installe
 | class-variance-authority | github.com/joe-bell/cva | 0.7.1 | Apache-2.0 | component variants (installed by shadcn init); no NOTICE file shipped | ☑ `LICENSE` |
 | tw-animate-css | github.com/Wombosvideo/tw-animate-css | 1.5.0 | MIT | animation utilities (installed by shadcn init) | ☑ `LICENSE` |
 | next-themes | github.com/pacocoursey/next-themes | 0.4.6 | MIT | light/dark theme switching | ☑ `license.md` |
+| Vitest (dev only) | github.com/vitest-dev/vitest | 5.1.2 | MIT; bundled code BSD-3-Clause/ISC/MIT | web unit tests; brings Vite 8.4.4, Rolldown 1.5.1, chai 6.3.0 (MIT) and expect-type 1.4.0 (Apache-2.0) | ☑ `LICENSE.md` incl. bundled-licence list; transitive licences checked with `pnpm licenses list` |
 | Radix UI | github.com/radix-ui/primitives | radix-ui 1.9.1 | MIT | primitives | ☑ `LICENSE` |
 | Tailwind CSS | github.com/tailwindlabs/tailwindcss | 4.3.3 | MIT | styling | ☑ `LICENSE` |
 | Motion | github.com/motiondivision/motion | | MIT | animation | ☐ |

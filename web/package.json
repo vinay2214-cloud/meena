@@ -8,8 +8,11 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "gen:contracts": "node scripts/gen-contracts.mjs",
+    "check:contracts": "node scripts/gen-contracts.mjs --check",
     "check:contrast": "node scripts/check-contrast.mjs",
-    "check": "pnpm lint && pnpm typecheck && pnpm check:contrast && pnpm build"
+    "check": "pnpm lint && pnpm typecheck && pnpm check:contracts && pnpm test && pnpm check:contrast && pnpm build"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
@@ -31,7 +34,8 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "5.1.2"
   },
   "packageManager": "pnpm@9.12.3"
 }
