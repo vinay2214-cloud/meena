@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { ArchitectureDiagram } from "@/components/about/architecture-diagram";
+import { Planned } from "@/components/about/planned-badge";
+import { FEATURES_LIVE } from "@/lib/launch";
 
 export const metadata: Metadata = {
   title: "About",
@@ -10,11 +12,12 @@ export const metadata: Metadata = {
 
 const REPO = "https://github.com/vinay2214-cloud/meena";
 
+// [name, use, planned]: planned items show a badge until FEATURES_LIVE (lib/launch.ts).
 const TWILIO = [
-  ["Programmable Voice", "Answers the practice phone number and runs the call with TwiML."],
-  ["Voice JavaScript SDK", "Lets you call Meena from this browser over WebRTC."],
-  ["ConversationRelay", "Turns speech into text and back, handles turn-taking, and lets you interrupt Meena."],
-  ["Messaging (planned)", "A text recap after the call. Off for now; the recap is on the web."],
+  ["Programmable Voice", "Answers the practice phone number and runs the call with TwiML.", true],
+  ["Voice JavaScript SDK", "Lets you call Meena from this browser over WebRTC.", true],
+  ["ConversationRelay", "Turns speech into text and back, handles turn-taking, and lets you interrupt Meena.", true],
+  ["Messaging", "A text recap after the call. A stretch goal, off by default; the recap is on the web.", true],
 ] as const;
 
 const FONTS = [
@@ -47,11 +50,18 @@ export default function AboutPage() {
           Meena is an AI character for practice. A health worker rehearses a hard immunisation
           conversation with her, and she remembers how earlier calls went.
         </p>
+        {!FEATURES_LIVE && (
+          <p className="mt-3 text-sm text-muted-foreground">
+            Items marked <span className="font-medium text-foreground">Planned</span> are designed
+            but not built yet.
+          </p>
+        )}
       </header>
 
       <section aria-labelledby="judges" className="rounded-xl border bg-card p-5 shadow-card sm:p-6">
         <h2 id="judges" className="text-xl font-semibold tracking-tight">
           Judges: test it in 60 seconds
+          <Planned />
         </h2>
         <ol className="mt-4 list-decimal space-y-2 pl-5">
           <li>
@@ -83,9 +93,12 @@ export default function AboutPage() {
 
       <Section id="twilio" title="Twilio products used">
         <dl className="space-y-3">
-          {TWILIO.map(([name, use]) => (
+          {TWILIO.map(([name, use, planned]) => (
             <div key={name}>
-              <dt className="font-semibold text-foreground">{name}</dt>
+              <dt className="font-semibold text-foreground">
+                {name}
+                <Planned when={planned} />
+              </dt>
               <dd>{use}</dd>
             </div>
           ))}
@@ -98,10 +111,12 @@ export default function AboutPage() {
           <li>
             Meena gives no medical advice: no doses, diagnoses or medicine names. A filter checks
             everything she says before it is spoken.
+            <Planned />
           </li>
           <li>
             Saying no after being properly informed is a valid outcome. You are never rewarded for
             &ldquo;winning&rdquo; her over.
+            <Planned />
           </li>
           <li>Meena is synthetic. Don&apos;t share real patient information.</li>
           <li>Meena never places calls. You can only call her.</li>
@@ -118,7 +133,10 @@ export default function AboutPage() {
           <li>
             The health facts Meena checks against are a draft until a clinician reviews them.
           </li>
-          <li>The labelling model can be wrong. The report cites turns so you can judge for yourself.</li>
+          <li>
+            The labelling model can be wrong. The report cites turns so you can judge for yourself.
+            <Planned />
+          </li>
           <li>
             The latency shown is server response time, not the full delay you hear on the line.
           </li>
@@ -128,13 +146,24 @@ export default function AboutPage() {
 
       <Section id="data" title="Your data">
         <ul className="list-disc space-y-2 pl-5">
-          <li>You are identified by a scrambled key, not your phone number.</li>
-          <li>No audio is stored. Transcripts are deleted after 7 days.</li>
+          <li>
+            You are identified by a scrambled key, not your phone number.
+            <Planned />
+          </li>
+          <li>No audio is stored.</li>
+          <li>
+            Transcripts are deleted after 7 days.
+            <Planned />
+          </li>
           <li>
             <Link href="/memory" className={link}>Forget me</Link> deletes what Meena remembers
             about you at any time.
+            <Planned />
           </li>
-          <li>Calls are limited each day to keep costs down.</li>
+          <li>
+            Calls are limited each day to keep costs down.
+            <Planned />
+          </li>
         </ul>
       </Section>
 
