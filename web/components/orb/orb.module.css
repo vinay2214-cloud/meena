@@ -1,0 +1,196 @@
+/*
+ * Orb states from docs/04-UX-UI-SPEC.md §4.1. Tint mixes --cool -> --warm by --orb-warmth (trust).
+ * Reduced motion: static gradient, opacity changes only (bottom of file).
+ */
+.orb {
+  --orb-tint: color-mix(in oklab, var(--cool), var(--warm) var(--orb-warmth, 0%));
+  --orb-level: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  width: 100%;
+  max-width: 16rem;
+  transition: opacity var(--duration-slow) var(--ease-standard);
+}
+
+.orb > span {
+  grid-area: 1 / 1;
+  border-radius: 9999px;
+}
+
+.core {
+  width: 72%;
+  aspect-ratio: 1;
+  background:
+    radial-gradient(circle at 35% 30%, color-mix(in oklab, white 55%, var(--orb-tint)) 0%, transparent 45%),
+    radial-gradient(circle at 50% 50%, var(--orb-tint) 0%, color-mix(in oklab, var(--orb-tint), black 28%) 100%);
+  box-shadow: 0 12px 40px color-mix(in oklab, var(--orb-tint) 40%, transparent);
+  transition:
+    background var(--duration-slow) var(--ease-standard),
+    filter var(--duration-slow) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.ring,
+.ripple {
+  width: 72%;
+  aspect-ratio: 1;
+  border: 2px solid color-mix(in oklab, var(--orb-tint) 55%, transparent);
+  opacity: 0;
+}
+
+.shimmer {
+  width: 72%;
+  aspect-ratio: 1;
+  opacity: 0;
+  background: conic-gradient(from 0deg, transparent 0 70%, color-mix(in oklab, white 45%, transparent) 85%, transparent 100%);
+  mask: radial-gradient(circle, transparent 62%, black 63%);
+}
+
+.wave {
+  display: flex;
+  align-items: center;
+  gap: 6%;
+  width: 40%;
+  height: 30%;
+  opacity: 0;
+  border-radius: 0;
+}
+
+.bar {
+  flex: 1;
+  height: 30%;
+  border-radius: 9999px;
+  background: color-mix(in oklab, white 85%, var(--orb-tint));
+  transform-origin: center;
+}
+
+/* idle: slow breathing, cool tint (the one allowed long loop) */
+.orb[data-state="idle"] .core {
+  animation: breathe 4.8s ease-in-out infinite;
+}
+
+/* connecting: pulse */
+.orb[data-state="connecting"] .ripple {
+  animation: ripple 1.2s ease-out infinite;
+}
+
+/* listening: ring follows the microphone level */
+.orb[data-state="listening"] .ring {
+  opacity: calc(0.35 + var(--orb-level) * 0.65);
+  transform: scale(calc(1.04 + var(--orb-level) * 0.22));
+  transition:
+    transform 80ms linear,
+    opacity 80ms linear;
+}
+.orb[data-state="listening"][data-level="simulated"] .ring {
+  animation: listen 1.6s ease-in-out infinite;
+}
+
+/* thinking: shimmer */
+.orb[data-state="thinking"] .shimmer {
+  opacity: 1;
+  animation: spin 1.4s linear infinite;
+}
+
+/* speaking: waveform follows Meena's audio level */
+.orb[data-state="speaking"] .wave {
+  opacity: 1;
+}
+.orb[data-state="speaking"] .bar {
+  transform: scaleY(calc(0.6 + var(--orb-level) * (2.4 - (var(--bar) - 2) * (var(--bar) - 2) * 0.35)));
+  transition: transform 80ms linear;
+}
+.orb[data-state="speaking"][data-level="simulated"] .bar {
+  animation: talk 0.9s ease-in-out infinite;
+  animation-delay: calc(var(--bar) * -0.17s);
+}
+
+/* interrupted: brief cut and a ripple */
+.orb[data-state="interrupted"] .core {
+  animation: cut 240ms var(--ease-standard) 1;
+}
+.orb[data-state="interrupted"] .ripple {
+  animation: ripple 400ms ease-out 1;
+}
+
+/* paused: dims, cool */
+.orb[data-state="paused"] {
+  opacity: 0.55;
+}
+.orb[data-state="paused"] .core {
+  --orb-tint: var(--cool);
+}
+
+/* ended: settles */
+.orb[data-state="ended"] .core {
+  transform: scale(0.92);
+  filter: saturate(0.7);
+}
+
+/* error: amber flicker */
+.orb[data-state="error"] .core {
+  --orb-tint: var(--accent);
+  animation: flicker 1.8s steps(1, end) infinite;
+}
+
+/* busy (kill switch): grey */
+.orb[data-state="busy"] .core {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+@keyframes breathe {
+  50% { transform: scale(1.04); }
+}
+@keyframes ripple {
+  from { opacity: 0.7; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.35); }
+}
+@keyframes listen {
+  0%, 100% { opacity: 0.35; transform: scale(1.04); }
+  50% { opacity: 0.8; transform: scale(1.14); }
+}
+@keyframes spin {
+  to { transform: rotate(1turn); }
+}
+@keyframes talk {
+  0%, 100% { transform: scaleY(0.7); }
+  50% { transform: scaleY(2.4); }
+}
+@keyframes cut {
+  0% { transform: scale(1); }
+  35% { transform: scale(0.9); }
+  100% { transform: scale(1); }
+}
+@keyframes flicker {
+  0%, 100% { opacity: 1; }
+  45% { opacity: 0.6; }
+  55% { opacity: 1; }
+  60% { opacity: 0.7; }
+}
+
+/* Reduced motion: static gradient, no movement; states differ by opacity and tint only. */
+@media (prefers-reduced-motion: reduce) {
+  .orb *,
+  .orb {
+    animation: none !important;
+    transition: opacity var(--duration-base) linear !important;
+    transform: none !important;
+  }
+  .orb[data-state="listening"] .ring,
+  .orb[data-state="speaking"] .ring {
+    opacity: 0.6;
+  }
+  .orb[data-state="speaking"] .wave {
+    opacity: 0;
+  }
+  .orb[data-state="thinking"] .shimmer {
+    opacity: 0;
+  }
+  .orb[data-state="thinking"] .core,
+  .orb[data-state="connecting"] .core {
+    opacity: 0.75;
+  }
+}
