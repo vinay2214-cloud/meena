@@ -143,6 +143,7 @@ Adapters: **SQLite** (default, always built) and **Twilio Conversation Memory/Or
 | Control | Setting |
 |---|---|
 | Public routes | `/twiml` (signed), `/api/voice/token` (rate-limited), `/ws/text` (rate-limited), static web |
+| CORS | Exact origins in `WEB_ORIGINS` (default `http://localhost:3000`); `GET` only, no credentials, no wildcard |
 | Outbound | **None**. No `/api/call` route. Geo Permissions: outbound voice off; inbound as needed |
 | Token | Voice SDK AccessToken, TTL 10 min, `VoiceGrant(outgoing_application_sid=…, incoming_allow=False)`, random identity |
 | Limits | 3 browser calls/IP/hour, 40 calls/day global (configurable), `MAX_CALL_SECONDS=240` |
@@ -190,7 +191,7 @@ See `.env.example` in the pack root. Never commit real values.
 
 ## 12. Key workflows (sequence summaries)
 
-**Browser call**: web `/` → `POST /api/voice/token` (rate-limit, kill-switch check) → `Device.connect({params:{scenario, lang}})` → Twilio → TwiML App → `POST /twiml` (signature ok) → `<Connect><ConversationRelay>` → `/ws/relay` → SSE drives the UI.
+**Browser call**: web `/` → `GET /api/voice/token` (rate-limit, kill-switch check) → `Device.connect({params:{scenario, lang}})` → Twilio → TwiML App → `POST /twiml` (signature ok) → `<Connect><ConversationRelay>` → `/ws/relay` → SSE drives the UI.
 
 **PSTN call**: dial number → `/twiml` → language `<Gather>` (3 s timeout, default English) → `<ConversationRelay>` → same pipeline. Caller key = HMAC(from number).
 
