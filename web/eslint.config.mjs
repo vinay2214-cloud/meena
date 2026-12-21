@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated from contracts/ by scripts/gen-contracts.mjs; checked by `pnpm check:contracts`.
+    "lib/contracts/generated/**",
     // macOS AppleDouble files created on exFAT/FAT volumes (binary, not source).
     "**/._*",
   ]),
