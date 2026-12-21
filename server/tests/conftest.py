@@ -9,13 +9,21 @@ from app.main import create_app
 
 HOST = "meena.example.test"
 TOKEN = "test-auth-token"
+ENV = {
+    "TWILIO_AUTH_TOKEN": TOKEN,
+    "PUBLIC_HOST": HOST,
+    "TWILIO_ACCOUNT_SID": "AC" + "0" * 32,
+    "TWILIO_API_KEY_SID": "SK" + "1" * 32,
+    "TWILIO_API_KEY_SECRET": "test-api-key-secret-of-32-chars!",
+    "TWILIO_TWIML_APP_SID": "AP" + "2" * 32,
+}
 
 Sign = Callable[..., dict[str, str]]
 
 
 @pytest.fixture
 def settings() -> Settings:
-    return Settings.from_env({"TWILIO_AUTH_TOKEN": TOKEN, "PUBLIC_HOST": HOST})
+    return Settings.from_env(ENV)
 
 
 @pytest.fixture

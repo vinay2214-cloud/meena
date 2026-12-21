@@ -15,12 +15,18 @@ class Settings(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore", hide_input_in_errors=True)
 
     twilio_auth_token: SecretStr = Field(min_length=1)
+    # Browser calling. The patterns also reject the .env.example placeholders.
+    twilio_account_sid: str = Field(pattern=r"^AC[0-9a-f]{32}$")
+    twilio_api_key_sid: str = Field(pattern=r"^SK[0-9a-f]{32}$")
+    twilio_api_key_secret: SecretStr = Field(min_length=1)
+    twilio_twiml_app_sid: str = Field(pattern=r"^AP[0-9a-f]{32}$")
     public_host: str
     kill_switch: bool = False
     max_call_seconds: float = Field(default=240, gt=0)
     relay_idle_seconds: float = Field(default=20, gt=0)
     sse_max_connections: int = Field(default=20, gt=0)
     sse_max_seconds: float = Field(default=600, gt=0)
+    rate_limit_browser_calls_per_ip_hour: int = Field(default=3, ge=1)
 
     @field_validator("public_host")
     @classmethod
