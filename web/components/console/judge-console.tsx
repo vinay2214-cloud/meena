@@ -1,0 +1,174 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+
+import { CallControls } from "@/components/console/call-controls";
+import { CallSetup } from "@/components/console/call-setup";
+import { Orb } from "@/components/orb/orb";
+import { Button } from "@/components/ui/button";
+import { useCallSession } from "@/hooks/use-call-session";
+import { controlsFor, formatClock, isActive, stateLabel } from "@/lib/call-labels";
+import type { CallStatus } from "@/lib/call-session";
+import { MOCK_MODE } from "@/lib/config";
+import { LANGUAGES, MAX_CALL_SECONDS, SCENARIOS } from "@/lib/console-config";
+
+const NOT_YET_LIVE = "Browser calling isn't switched on yet. Use the text version for now.";
+// Announced to screen readers; turn-by-turn states are left to the transcript.
+const ANNOUNCE: ReadonlySet<CallStatus> = new Set(["connecting", "disclosure", "paused", "ended", "error", "busy"]);
+
+/** Seconds left in the call, counted from the first state after connecting. Null when no call. */
+function useRemaining(status: CallStatus): number | null {
+  const [elapsed, setElapsed] = useState(0);
+  const running = isActive(status) && status !== "connecting";
+  useEffect(() => {
+    if (!running) return;
+    const start = Date.now();
+    const id = setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 1000);
+    return () => {
+      clearInterval(id);
+      setElapsed(0);
+    };
+  }, [running]);
+  return running ? Math.max(0, MAX_CALL_SECONDS - elapsed) : null;
+}
+
+const textLink = "font-medium text-primary underline underline-offset-4";
+
+export function JudgeConsole({ live }: { live?: ReactNode }) {
+  const { state, start, reset, fail, hangup } = useCallSession();
+  const [scenario, setScenario] = useState(SCENARIOS[0].id);
+  const [lang, setLang] = useState(LANGUAGES[0].code);
+  const [consent, setConsent] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const remaining = useRemaining(state.status);
+  const { status } = state;
+  const active = isActive(status);
+  const label = stateLabel(status, state.message);
+
+  // The Call / Call again buttons unmount when pressed; keep focus (and the view) on the state.
+  const stateRef = useRef<HTMLParagraphElement>(null);
+  const prev = useRef(status);
+  useEffect(() => {
+    const was = prev.current;
+    prev.current = status;
+    const started = was === "idle" && status !== "idle";
+    const resetDone = was !== "idle" && status === "idle";
+    if (started || resetDone) stateRef.current?.focus();
+  }, [status]);
+
+  const call = useCallback(() => {
+    setMuted(false);
+    if (MOCK_MODE) void start("mock");
+    else fail(NOT_YET_LIVE); // replaced by the Voice SDK flow in T7
+  }, [start, fail]);
+  const toggleMute = useCallback(() => setMuted((m) => !m), []);
+
+  const controls = (
+    <CallControls controls={controlsFor(status)} muted={muted} onMute={toggleMute} onEnd={hangup} />
+  );
+
+  return (
+    <div className="mx-auto grid w-full max-w-7xl flex-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:py-10">
+      <section
+        aria-labelledby="practice-heading"
+        className="flex flex-col gap-6 rounded-xl border bg-card p-5 shadow-card sm:p-6"
+      >
+        <h1 id="practice-heading" className="text-xl font-semibold tracking-tight text-balance sm:text-title">
+          Rehearse the hard immunisation conversation
+        </h1>
+
+        <div className="flex flex-col items-center gap-3 py-2">
+          <Orb state={status} trust={state.trust?.value ?? null} className="max-w-48 sm:max-w-56" />
+          <p
+            id="call-state"
+            ref={stateRef}
+            tabIndex={-1}
+            className="scroll-mt-24 rounded-lg px-2 text-center text-base font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            {label}
+            {remaining !== null && (
+              <span className="ml-2 font-mono text-sm text-muted-foreground">
+                {formatClock(remaining)} left
+              </span>
+            )}
+          </p>
+          <p className="sr-only" aria-live="polite">
+            {ANNOUNCE.has(status) ? label : ""}
+          </p>
+          {state.connection === "reconnecting" && (
+            <span role="status" className="rounded-full bg-highlight/15 px-3 py-1 text-sm">
+              Reconnecting…
+            </span>
+          )}
+          {MOCK_MODE && status === "idle" && (
+            <span className="text-sm text-muted-foreground">Demo data: replays a recorded call.</span>
+          )}
+        </div>
+
+        {status === "ended" && (
+          <div className="flex flex-wrap justify-center gap-2">
+            {state.reportUrl && (
+              <Button asChild size="lg">
+                <Link href={state.reportUrl}>View report</Link>
+              </Button>
+            )}
+            <Button size="lg" variant="outline" onClick={reset}>
+              Call again
+            </Button>
+          </div>
+        )}
+        {(status === "error" || status === "busy") && (
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {status === "error" && (
+              <Button size="lg" variant="outline" onClick={reset}>
+                Try again
+              </Button>
+            )}
+            <Link href="/text" className={textLink}>
+              Use the text version
+            </Link>
+          </div>
+        )}
+
+        {active && (
+          <>
+            <div className="hidden justify-center sm:flex">{controls}</div>
+            {/* Mobile: thumb-reach controls pinned to the bottom (UI spec §4.2). */}
+            <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 p-3 backdrop-blur sm:hidden">
+              {controls}
+            </div>
+            <div aria-hidden="true" className="h-16 sm:hidden" />
+          </>
+        )}
+
+        {status === "idle" && (
+          <CallSetup
+            scenario={scenario}
+            onScenario={setScenario}
+            lang={lang}
+            onLang={setLang}
+            consent={consent}
+            onConsent={setConsent}
+            onCall={call}
+            calling={false}
+          />
+        )}
+      </section>
+
+      <section
+        aria-labelledby="live-heading"
+        className="flex min-h-80 flex-col rounded-xl border bg-card p-5 shadow-card sm:p-6"
+      >
+        <h2 id="live-heading" className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+          Live transcript
+        </h2>
+        {live ?? (
+          <p className="m-auto max-w-xs text-center text-muted-foreground">
+            The conversation shows here as you talk, with what Meena noticed.
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}

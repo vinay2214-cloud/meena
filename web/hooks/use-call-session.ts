@@ -69,11 +69,17 @@ export function useCallSession({ sourceFactory }: UseCallSessionOptions = {}) {
 
   const fail = useCallback((message: string) => dispatch({ type: "fail", message }), []);
 
+  /** Ends the call from this side and stops listening for events. */
+  const hangup = useCallback(() => {
+    stop();
+    dispatch({ type: "hangup" });
+  }, [stop]);
+
   // Close the stream once the call is over; close it on unmount too.
   useEffect(() => {
     if (STOP_STREAM.has(state.status)) stop();
   }, [state.status, stop]);
   useEffect(() => stop, [stop]);
 
-  return { state, start, stop, reset, markBusy, fail };
+  return { state, start, stop, reset, markBusy, fail, hangup };
 }

@@ -79,6 +79,8 @@ export type CallAction =
   | { type: "connection"; status: ConnectionStatus }
   | { type: "busy"; message: string }
   | { type: "fail"; message: string }
+  /** The trainee ended the call locally (End button). */
+  | { type: "hangup" }
   | { type: "reset" };
 
 export const initialCallSession: CallSessionState = {
@@ -272,6 +274,9 @@ export function callSessionReducer(s: CallSessionState, action: CallAction): Cal
 
     case "fail":
       return TERMINAL.has(s.status) ? s : { ...s, status: "error", message: action.message };
+
+    case "hangup":
+      return s.status === "idle" || TERMINAL.has(s.status) ? s : { ...s, status: "ended" };
 
     case "reset":
       return initialCallSession;
