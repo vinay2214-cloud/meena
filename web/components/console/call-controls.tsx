@@ -1,0 +1,100 @@
+"use client";
+
+import { Mic, MicOff, Pause, PhoneOff } from "lucide-react";
+import { useEffect } from "react";
+
+import { Button } from "@/components/ui/button";
+import type { Controls } from "@/lib/call-labels";
+import { cn } from "@/lib/utils";
+
+export type ShortcutAction = "mute" | "pause" | "end";
+
+type KeyLike = Pick<KeyboardEvent, "key" | "altKey" | "ctrlKey" | "metaKey" | "defaultPrevented"> & {
+  target: EventTarget | null;
+};
+
+/** M = mute, P = pause, Esc = end. Ignored while typing, with modifiers, or when already handled. */
+export function shortcutAction(e: KeyLike): ShortcutAction | null {
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return null;
+  const el = e.target as HTMLElement | null;
+  if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) {
+    return null;
+  }
+  const key = e.key.toLowerCase();
+  if (key === "m") return "mute";
+  if (key === "p") return "pause";
+  if (key === "escape") return "end";
+  return null;
+}
+
+export interface CallControlsProps {
+  controls: Controls;
+  muted: boolean;
+  onMute: () => void;
+  /** Omit while pausing is unavailable (no server yet): the button shows but is disabled. */
+  onPause?: () => void;
+  onEnd: () => void;
+  className?: string;
+}
+
+function Kbd({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="hidden rounded border bg-muted px-1 font-mono text-xs text-muted-foreground sm:inline">
+      {children}
+    </kbd>
+  );
+}
+
+export function CallControls({ controls, muted, onMute, onPause, onEnd, className }: CallControlsProps) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const action = shortcutAction(e);
+      if (!action || !controls[action]) return;
+      if (action === "pause" && !onPause) return;
+      e.preventDefault();
+      if (action === "mute") onMute();
+      else if (action === "pause") onPause?.();
+      else onEnd();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [controls, onMute, onPause, onEnd]);
+
+  return (
+    <div role="group" aria-label="Call controls" className={cn("flex flex-wrap gap-2", className)}>
+      <Button
+        variant="outline"
+        size="lg"
+        className="h-11 flex-1 sm:flex-none"
+        aria-pressed={muted}
+        aria-keyshortcuts="M"
+        disabled={!controls.mute}
+        onClick={onMute}
+      >
+        {muted ? <MicOff aria-hidden="true" /> : <Mic aria-hidden="true" />}
+        {muted ? "Unmute" : "Mute"} <Kbd>M</Kbd>
+      </Button>
+      <Button
+        variant="outline"
+        size="lg"
+        className="h-11 flex-1 sm:flex-none"
+        aria-keyshortcuts="P"
+        disabled={!controls.pause || !onPause}
+        title={onPause ? undefined : "Pause works on a live call."}
+        onClick={onPause}
+      >
+        <Pause aria-hidden="true" /> Pause <Kbd>P</Kbd>
+      </Button>
+      <Button
+        variant="destructive"
+        size="lg"
+        className="h-11 flex-1 sm:flex-none"
+        aria-keyshortcuts="Escape"
+        disabled={!controls.end}
+        onClick={onEnd}
+      >
+        <PhoneOff aria-hidden="true" /> End <Kbd>Esc</Kbd>
+      </Button>
+    </div>
+  );
+}

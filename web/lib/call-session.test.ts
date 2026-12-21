@@ -130,6 +130,14 @@ describe("callSessionReducer: lifecycle", () => {
     expect(run([{ type: "fail", message: "dropped" }], ended).status).toBe("ended");
   });
 
+  it("hangs up into ended, but not from idle or a terminal state", () => {
+    const live = run(events([ev("state.changed", { state: "speaking" })]), connected());
+    expect(run([{ type: "hangup" }], live).status).toBe("ended");
+    expect(run([{ type: "hangup" }])).toBe(initialCallSession);
+    const busy = run([{ type: "busy", message: "resting" }], connected());
+    expect(run([{ type: "hangup" }], busy).status).toBe("busy");
+  });
+
   it("resets to idle", () => {
     expect(run([{ type: "reset" }], connected())).toBe(initialCallSession);
   });
