@@ -3,8 +3,9 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.infra.settings import Settings
+from tests.conftest import ENV as BASE_ENV
 
-ENV = {"TWILIO_AUTH_TOKEN": "super-secret", "PUBLIC_HOST": "meena.example.test"}
+ENV = BASE_ENV | {"TWILIO_AUTH_TOKEN": "super-secret", "TWILIO_API_KEY_SECRET": "super-secret"}
 
 
 def test_healthz(client: TestClient) -> None:
@@ -22,6 +23,11 @@ def test_healthz(client: TestClient) -> None:
         {"KILL_SWITCH": "maybe"},
         {"MAX_CALL_SECONDS": "0"},
         {"SSE_MAX_CONNECTIONS": "-1"},
+        {"RATE_LIMIT_BROWSER_CALLS_PER_IP_HOUR": "0"},
+        {"TWILIO_API_KEY_SECRET": ""},
+        {"TWILIO_ACCOUNT_SID": "ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},
+        {"TWILIO_API_KEY_SID": "SKxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},
+        {"TWILIO_TWIML_APP_SID": "APxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},
     ],
 )
 def test_bad_settings_stop_startup_without_leaking(change: dict[str, str]) -> None:
