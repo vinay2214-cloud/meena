@@ -8,6 +8,7 @@ from typing import Self
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 _HOST = re.compile(r"[A-Za-z0-9.-]+(:\d+)?")
+_ORIGIN = re.compile(r"https?://[a-z0-9.-]+(:\d+)?")
 
 
 class Settings(BaseModel):
@@ -27,12 +28,29 @@ class Settings(BaseModel):
     sse_max_connections: int = Field(default=20, gt=0)
     sse_max_seconds: float = Field(default=600, gt=0)
     rate_limit_browser_calls_per_ip_hour: int = Field(default=3, ge=1)
+    # Browser origins allowed to read responses (CORS). Comma-separated in the environment.
+    web_origins: tuple[str, ...] = ("http://localhost:3000",)
 
     @field_validator("public_host")
     @classmethod
     def _bare_host(cls, value: str) -> str:
         if not _HOST.fullmatch(value):
             raise ValueError("PUBLIC_HOST must be a bare domain: no scheme, path or spaces")
+        return value
+
+    @field_validator("web_origins", mode="before")
+    @classmethod
+    def _split_origins(cls, value: object) -> object:
+        if isinstance(value, str):
+            return tuple(origin.strip() for origin in value.split(",") if origin.strip())
+        return value
+
+    @field_validator("web_origins")
+    @classmethod
+    def _exact_origins(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        # Browsers send lowercase scheme://host[:port]; anything else would never match.
+        if not all(_ORIGIN.fullmatch(origin) for origin in value):
+            raise ValueError("WEB_ORIGINS must list exact origins: no wildcard, path or slash")
         return value
 
     @classmethod

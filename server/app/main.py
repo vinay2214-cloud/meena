@@ -1,6 +1,7 @@
 """FastAPI application factory. Run with: uvicorn app.main:create_app --factory"""
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api import sse, voice_token
@@ -30,6 +31,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sse_slots = ConnectionSlots(app.state.settings.sse_max_connections)
     app.state.token_limiter = SlidingWindowLimiter(
         limit=app.state.settings.rate_limit_browser_calls_per_ip_hour, window_seconds=3600
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=app.state.settings.web_origins,
+        allow_methods=["GET"],
+        allow_credentials=False,
     )
     app.add_exception_handler(InvalidSignatureError, _invalid_signature)
     app.add_api_route("/healthz", healthz, methods=["GET"])
