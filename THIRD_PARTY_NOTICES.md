@@ -32,9 +32,10 @@ This project is MIT-licensed. For every third-party component copied or installe
 | ruff (dev) | github.com/astral-sh/ruff | 0.17.8 | MIT | lint, format | ☑ `LICENSE` |
 | mypy (dev) | github.com/python/mypy | 2.5.0 | MIT (bundled typeshed: Apache-2.0) | type checks | ☑ `LICENSE` |
 | types-PyYAML (dev) | github.com/python/typeshed | 6.0.12.20261220 | Apache-2.0 | type stubs | ☑ `LICENSE` |
-| certifi (transitive, via twilio) | PyPI | 2026.11.20 | **MPL-2.0** | CA bundle, unmodified; outside the AGENTS.md rule 10 list, needs a decision | ☐ |
-| pathspec (dev, transitive, via mypy) | PyPI | 1.1.1 | **MPL-2.0** | not shipped; same question | ☐ |
-| aiohappyeyeballs, typing_extensions (transitive) | PyPI | 2.7.1, 4.16.0 | PSF-2.0 | same question | ☐ |
+| certifi (transitive, via twilio) | github.com/certifi/python-certifi | 2026.11.20 | MPL-2.0 | CA certificate bundle; used unmodified (allowed by rule 10) | ☑ `LICENSE` |
+| pathspec (dev, transitive, via mypy) | PyPI | 1.1.1 | MPL-2.0 | used by mypy; dev only, not in the image; unmodified | ☑ `LICENSE` |
+| aiohappyeyeballs (transitive, via twilio's aiohttp) | github.com/aio-libs/aiohappyeyeballs | 2.7.1 | PSF-2.0 | async connection helper; used unmodified (allowed by rule 10) | ☑ `LICENSE` |
+| typing_extensions (transitive) | github.com/python/typing_extensions | 4.16.0 | PSF-2.0 | typing backports; used unmodified (allowed by rule 10) | ☑ `LICENSE` |
 | google-genai (Python) | PyPI | | Apache-2.0 (verify) | default LLM client | ☐ |
 | anthropic (Python, optional) | PyPI | | MIT (verify) | optional LLM client | ☐ |
 | Geist, Geist Mono | Google Fonts via `next/font/google` (self-hosted at build); upstream github.com/vercel/geist-font | Google Fonts build | OFL-1.1, © 2024 The Geist Project Authors, no Reserved Font Name | UI type; numbers and latency | ☑ `google/fonts` `ofl/geist/OFL.txt`, `ofl/geistmono/OFL.txt` (read 19 Dec 2026). Shipped verbatim as `web/public/licenses/Geist-OFL.txt`, `GeistMono-OFL.txt` (served at `/licenses/`) |

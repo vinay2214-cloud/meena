@@ -12,7 +12,7 @@ Meena is a phone-native practice line where a health worker rehearses a hard imm
 7. **Secrets never in git.** Use env vars; `.env.example` holds placeholders only.
 8. **Describe, don't grade.** Feedback never gives letter grades, pass/fail, or a single "correct reply". Informed refusal is a valid outcome.
 9. **Contracts first.** Change `contracts/` only by PR; frozen on 22 Dec 2026.
-10. **Licences.** Only MIT/Apache-2.0/BSD/ISC third-party code. Record in `THIRD_PARTY_NOTICES.md`. Do not copy code from Aceternity UI, React Bits, Origin UI repo root, or any repo whose LICENSE you have not read.
+10. **Licences.** Only MIT/Apache-2.0/BSD/ISC third-party code; MPL-2.0 and PSF-2.0 are also allowed for unmodified dependencies. Record in `THIRD_PARTY_NOTICES.md`. Do not copy code from Aceternity UI, React Bits, Origin UI repo root, or any repo whose LICENSE you have not read.
 
 ## Decisions (19 Dec 2026, supersede `docs/**` where they conflict)
 1. **LLM provider.** All model calls go through a provider-neutral `LLMClient` protocol in `server/app/llm/` (e.g. `generate(...)` and `stream(...)` with a timeout). `core/` depends only on the protocol, never on a vendor SDK. Gemini is the default (`LLM_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_MODEL`). Anthropic is optional (`LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`). **No model name is hard-coded in code**; a missing model env var is a startup error, not a silent default.

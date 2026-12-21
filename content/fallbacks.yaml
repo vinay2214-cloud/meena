@@ -8,7 +8,7 @@ en:
   bad_line: "Sorry, the line is bad. Can you say that again?"
   pause_exit: "Stepping out of the practice now. Here is where we are."
   time_close: "I have to go now, the baby is calling. Thank you for talking with me."
-  system_trouble: "I am having trouble on my side. I will send you a message. Please try again in a minute."
+  system_trouble: "Sorry, something went wrong on my side. Please try calling again in a moment. Goodbye."
   demo_busy: "This demo is resting for a moment. You can use the text version or watch the video on the project page."
   filler:
     - "Hmm."
