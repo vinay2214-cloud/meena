@@ -113,7 +113,7 @@ pause detection + end.handoffData + /connect-action. Add retention job (7 days) 
 
 ### C3 · access, limits, deploy
 ```
-Add /api/voice/token (TTL 10 min, random identity), per-IP and daily budget limits, MAX_CALL_SECONDS,
+Add /api/voice/token (TTL 10 min, random identity), per-IP and monthly budget limits, MAX_CALL_SECONDS,
 kill switch (env + DB flag), admin API, usage accounting, Cloud Run deploy files and a README section
 for Twilio config. No public outbound route may exist; add a test proving it.
 ```

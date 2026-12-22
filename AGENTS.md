@@ -17,7 +17,7 @@ Meena is a phone-native practice line where a health worker rehearses a hard imm
 ## Decisions (19 Dec 2026, supersede `docs/**` where they conflict)
 1. **LLM provider.** All model calls go through a provider-neutral `LLMClient` protocol in `server/app/llm/` (e.g. `generate(...)` and `stream(...)` with a timeout). `core/` depends only on the protocol, never on a vendor SDK. Gemini is the default (`LLM_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_MODEL`). Anthropic is optional (`LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`). **No model name is hard-coded in code**; a missing model env var is a startup error, not a silent default.
 2. **SMS recap is a stretch goal, not MVP.** The web recap is the MVP. SMS stays behind `FEATURE_SMS_RECAP=0`; do not build it before the MVP is green.
-3. **Budget.** `DAILY_BUDGET_USD=3`. Exceeding it turns the kill switch on.
+3. **Budget** (changed 23 Dec 2026). `MONTHLY_BUDGET_USD=10`, per calendar month in UTC. At 80% the server logs a warning; at 100% new calls are refused with `BUDGET_EXHAUSTED` and calls in progress end at their next turn. The kill switch stays separate. Design: `docs/02-ARCHITECTURE.md` §7.
 4. **Memory.** SQLite is the default and the only adapter required for MVP. Twilio Conversation Memory is optional (`FEATURE_TWILIO_MEMORY=1`).
 5. **Twilio account.** Use the main Twilio account with a scoped API key; no subaccount. The phone number is pending identity verification, so **G0 echo test is a browser call via the Voice JS SDK + ngrok**, not a PSTN call. PSTN is added once the number is verified.
 6. **Language benchmark G1 is due 20 Dec 2026.** Hindi/Telugu stay off until it passes.

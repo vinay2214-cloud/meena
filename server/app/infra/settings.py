@@ -28,6 +28,8 @@ class Settings(BaseModel):
     sse_max_connections: int = Field(default=20, gt=0)
     sse_max_seconds: float = Field(default=600, gt=0)
     rate_limit_browser_calls_per_ip_hour: int = Field(default=3, ge=1)
+    # Spend cap per calendar month in UTC. Read now, enforced in S11.
+    monthly_budget_usd: float = Field(default=10, gt=0)
     # Browser origins allowed to read responses (CORS). Comma-separated in the environment.
     web_origins: tuple[str, ...] = ("http://localhost:3000",)
 

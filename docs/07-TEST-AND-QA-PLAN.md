@@ -47,7 +47,7 @@ Owner: Codex (writes and runs), Vinay (gold labels, human testing, clinical revi
 | LLM failure | Kill LLM key mid-call | Fixed fallback, no dead air; 3 failures → system_trouble script |
 | Tagger garbage | Invalid JSON, hallucinated code | Rejected; retry once; neutral on failure |
 | Memory | Promise on call 1, repair on call 2 | Meena references promise; trust start modifier correct |
-| Limits | Exceed IP limit, daily budget | RATE_LIMITED / BUDGET_EXCEEDED; kill switch auto-on |
+| Limits | Exceed IP limit, monthly budget | RATE_LIMITED / BUDGET_EXHAUSTED; call in progress ends at next turn |
 | Routes | Enumerate all routes | None can place an outbound call |
 | Signature | Missing/invalid signature | 403 on `/twiml` and WS handshake |
 
