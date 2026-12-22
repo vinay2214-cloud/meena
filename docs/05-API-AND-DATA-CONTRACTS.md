@@ -69,14 +69,14 @@ All events: `{ "v":1, "call_id": "...", "ts": "ISO-8601", "type": "...", "data":
 | `state.changed` | `state` (`disclosure|listening|thinking|speaking|paused|ended|error`) |
 | `turn.user` | `idx, text, lang` |
 | `turn.tags` | `idx, events[{code,evidence,delta}], fact_checks[{fact_id,stance}], promises[]` |
-| `trust.changed` | `trust, stance, delta, reason_codes[]` |
+| `trust.changed` | `trust, stance, delta, reason_codes[]` (tagger codes plus `FACT_CONTRADICTION` and `MEMORY_*`, set by code) |
 | `turn.meena.delta` | `idx, text_delta` |
 | `turn.meena.completed` | `idx, text, latency_ms, interrupted:bool, filler_used:bool` |
 | `turn.interrupted` | `idx, truncated_text, duration_until_interrupt_ms` |
 | `safety.flag` | `kind (filter_trip|oos_advice|pause), idx` |
 | `call.completed` | `outcome, duration_s, report_url` |
 | `feedback.ready` | `report_url` |
-| `usage.update` | `spent_usd, daily_cap_usd` (admin only) |
+| `usage.update` | `spent_usd, cap_usd, period` (`month`, UTC; admin only) |
 
 ## 4. SQLite DDL (Python creates via migrations; WAL mode)
 

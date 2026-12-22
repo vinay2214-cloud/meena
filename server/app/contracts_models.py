@@ -8,7 +8,8 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter
 
-EventCode = Literal[
+# Codes the tagger may return; they mirror turn-tags.schema.json.
+TaggerCode = Literal[
     "OPEN_Q",
     "AFFIRM",
     "REFLECT",
@@ -27,6 +28,14 @@ EventCode = Literal[
     "INFO_DUMP",
     "PRESUMPTIVE_OVERRIDE",
     "OUT_OF_SCOPE_ADVICE",
+]
+# Every reason trust can change. The extra codes are set by code, never by the tagger.
+ReasonCode = Literal[
+    TaggerCode,
+    "FACT_CONTRADICTION",
+    "MEMORY_LAST_CALL_AGREED_OR_DEFERRED",
+    "MEMORY_FELT_PRESSURED",
+    "MEMORY_BROKEN_PROMISE",
 ]
 FactStance = Literal["consistent", "contradicts", "unrelated"]
 CallState = Literal["disclosure", "listening", "thinking", "speaking", "paused", "ended", "error"]
@@ -69,7 +78,7 @@ class TurnUserData(_Contract):
 
 
 class AppliedEvent(_Contract):
-    code: EventCode
+    code: ReasonCode
     evidence: str = Field(max_length=80)
     delta: float
 
@@ -95,7 +104,7 @@ class TrustChangedData(_Contract):
     trust: float = Field(ge=0, le=100)
     stance: Stance
     delta: float
-    reason_codes: list[EventCode]
+    reason_codes: list[ReasonCode]
 
 
 class TurnMeenaDeltaData(_Contract):
@@ -134,7 +143,8 @@ class FeedbackReadyData(_Contract):
 
 class UsageUpdateData(_Contract):
     spent_usd: Usd
-    daily_cap_usd: Usd
+    cap_usd: Usd
+    period: Literal["month"]
 
 
 class Event[TypeT: str, DataT: _Contract](_Contract):

@@ -57,7 +57,7 @@
     },
     {
       "title": "TurnTagsApplied",
-      "description": "Tags for one trainee turn after code validated them. delta is the trust change code applied, not a model output.",
+      "description": "Tags for one trainee turn after code validated them. delta is the trust change code applied for that code, not a model output. Codes after OUT_OF_SCOPE_ADVICE are added by code, never by the tagger.",
       "properties": { "type": { "const": "turn.tags" }, "data": {
         "type": "object", "additionalProperties": false,
         "required": ["idx", "events", "fact_checks", "promises"],
@@ -74,7 +74,9 @@
                     "INFO_WITH_CONSENT", "CHECK_UNDERSTANDING", "ELICIT_DECISION_MAKERS",
                     "ADDRESS_PRACTICAL", "RECOGNISE_REFUSAL", "SAFETY_NET", "FOUR_KEY_MESSAGES",
                     "PRESSURE", "DISMISS_MYTH", "OVERPROMISE", "INFO_DUMP",
-                    "PRESUMPTIVE_OVERRIDE", "OUT_OF_SCOPE_ADVICE"
+                    "PRESUMPTIVE_OVERRIDE", "OUT_OF_SCOPE_ADVICE",
+                    "FACT_CONTRADICTION", "MEMORY_LAST_CALL_AGREED_OR_DEFERRED", "MEMORY_FELT_PRESSURED",
+                    "MEMORY_BROKEN_PROMISE"
                   ] },
                 "evidence": { "type": "string", "maxLength": 80 },
                 "delta": { "type": "number" }
@@ -108,7 +110,7 @@
     },
     {
       "title": "TrustChanged",
-      "description": "Trust is a simulation variable, not a grade. It can be fractional because repeated codes count half.",
+      "description": "Trust is a simulation variable, not a grade. It can be fractional because repeated codes count half. delta is the net change after the per-turn cap and the 0-100 clamp. The first event of a call gives the starting trust; its reason_codes hold any MEMORY_* modifiers and are empty otherwise.",
       "properties": { "type": { "const": "trust.changed" }, "data": {
         "type": "object", "additionalProperties": false,
         "required": ["trust", "stance", "delta", "reason_codes"],
@@ -123,7 +125,9 @@
                 "INFO_WITH_CONSENT", "CHECK_UNDERSTANDING", "ELICIT_DECISION_MAKERS",
                 "ADDRESS_PRACTICAL", "RECOGNISE_REFUSAL", "SAFETY_NET", "FOUR_KEY_MESSAGES",
                 "PRESSURE", "DISMISS_MYTH", "OVERPROMISE", "INFO_DUMP",
-                "PRESUMPTIVE_OVERRIDE", "OUT_OF_SCOPE_ADVICE"
+                "PRESUMPTIVE_OVERRIDE", "OUT_OF_SCOPE_ADVICE",
+                "FACT_CONTRADICTION", "MEMORY_LAST_CALL_AGREED_OR_DEFERRED", "MEMORY_FELT_PRESSURED",
+                "MEMORY_BROKEN_PROMISE"
               ] }
           }
         }
@@ -206,16 +210,17 @@
     },
     {
       "title": "UsageUpdate",
-      "description": "Admin only.",
+      "description": "Admin only. Spend and cap for the current calendar month in UTC.",
       "properties": { "type": { "const": "usage.update" }, "data": {
         "type": "object", "additionalProperties": false,
-        "required": ["spent_usd", "daily_cap_usd"],
+        "required": ["spent_usd", "cap_usd", "period"],
         "properties": {
           "spent_usd": { "type": "number", "minimum": 0 },
-          "daily_cap_usd": { "type": "number", "minimum": 0 }
+          "cap_usd": { "type": "number", "minimum": 0 },
+          "period": { "const": "month" }
         }
       } }
     }
   ],
-  "$comment": "Each oneOf branch fixes the data shape for one type. Event codes and fact, evidence and promise limits mirror turn-tags.schema.json; server/tests/test_contracts_models.py checks this file, that one and the pydantic models agree."
+  "$comment": "Each oneOf branch fixes the data shape for one type. Tagger event codes and fact, evidence and promise limits mirror turn-tags.schema.json; server/tests/test_contracts_models.py checks this file, that one and the pydantic models agree."
 }

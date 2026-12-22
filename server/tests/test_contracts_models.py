@@ -13,6 +13,12 @@ CONTRACTS = Path(__file__).parents[2] / "contracts"
 SCHEMA = json.loads((CONTRACTS / "sse-event.schema.json").read_text())
 TAGS = json.loads((CONTRACTS / "turn-tags.schema.json").read_text())["properties"]
 FIXTURE = (CONTRACTS / "examples" / "sse-stream.ndjson").read_text().splitlines()
+CODE_ONLY = [
+    "FACT_CONTRADICTION",
+    "MEMORY_LAST_CALL_AGREED_OR_DEFERRED",
+    "MEMORY_FELT_PRESSURED",
+    "MEMORY_BROKEN_PROMISE",
+]
 BRANCHES = {b["properties"]["type"]["const"]: b["properties"]["data"] for b in SCHEMA["oneOf"]}
 
 
@@ -30,6 +36,8 @@ def _plain(node: Any, defs: dict[str, Any]) -> Any:
         return {**_plain(value, defs), "type": [value["type"], "null"]}
     if "enum" in node:
         return {"enum": node["enum"]}
+    if "const" in node:
+        return {"const": node["const"]}
     out = {k: _plain(v, defs) for k, v in node.items() if k not in {"title", "default"}}
     if "properties" in node:  # a field may itself be called "title"
         out["properties"] = {k: _plain(v, defs) for k, v in node["properties"].items()}
@@ -64,10 +72,19 @@ def test_shared_shapes_mirror_turn_tags() -> None:
     for ours, theirs in (("events", "events"), ("fact_checks", "fact_claims")):
         assert data[ours]["maxItems"] == TAGS[theirs]["maxItems"]
         fields, source = (s["items"]["properties"] for s in (data[ours], TAGS[theirs]))
-        assert all(fields[name] == source[name] for name in fields.keys() & source.keys())
+        assert all(
+            fields[name] == source[name] for name in fields.keys() & source.keys() - {"code"}
+        )
     assert data["promises"] == TAGS["promises"]
-    codes = TAGS["events"]["items"]["properties"]["code"]
-    assert BRANCHES["trust.changed"]["properties"]["reason_codes"]["items"] == codes
+
+
+def test_reason_codes_are_the_tagger_codes_plus_code_only_ones() -> None:
+    tagger = TAGS["events"]["items"]["properties"]["code"]["enum"]
+    applied = BRANCHES["turn.tags"]["properties"]["events"]["items"]["properties"]["code"]
+    reasons = BRANCHES["trust.changed"]["properties"]["reason_codes"]["items"]
+    assert applied == reasons
+    assert reasons["enum"] == [*tagger, *CODE_ONLY]
+    assert len(reasons["enum"]) == len(set(reasons["enum"])) == 22
 
 
 @pytest.mark.parametrize("line", FIXTURE)
@@ -86,9 +103,41 @@ def test_example_stream_round_trips(line: str) -> None:
         ("feedback.ready", {"report_url": "https://evil.example.test/x"}),
         ("feedback.ready", {"report_url": "//evil.example.test/x"}),
         ("feedback.ready", {"report_url": "/report/x\n"}),
+        ("usage.update", {"spent_usd": 1, "daily_cap_usd": 10}),
+        ("usage.update", {"spent_usd": 1, "cap_usd": 10, "period": "day"}),
+        ("trust.changed", {"trust": 30, "stance": "guarded", "delta": 0, "reason_codes": ["X"]}),
     ],
 )
 def test_events_outside_the_contract_are_rejected(event_type: str, data: dict[str, Any]) -> None:
     event = {"v": 1, "call_id": "c", "ts": "2026-12-22T00:00:00Z", "type": event_type, "data": data}
     with pytest.raises(ValidationError):
         SSE_EVENT.validate_json(json.dumps(event))
+
+
+@pytest.mark.parametrize(
+    ("event_type", "data"),
+    [
+        ("usage.update", {"spent_usd": 8.25, "cap_usd": 10, "period": "month"}),
+        (
+            "trust.changed",
+            {
+                "trust": 22.5,
+                "stance": "guarded",
+                "delta": -8,
+                "reason_codes": ["FACT_CONTRADICTION"],
+            },
+        ),
+        (
+            "trust.changed",
+            {
+                "trust": 36,
+                "stance": "listening",
+                "delta": 6,
+                "reason_codes": ["MEMORY_LAST_CALL_AGREED_OR_DEFERRED"],
+            },
+        ),
+    ],
+)
+def test_new_shapes_are_accepted(event_type: str, data: dict[str, Any]) -> None:
+    event = {"v": 1, "call_id": "c", "ts": "2026-12-22T00:00:00Z", "type": event_type, "data": data}
+    assert SSE_EVENT.validate_json(json.dumps(event)).type == event_type
