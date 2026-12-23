@@ -71,6 +71,11 @@ describe("connectCallEvents", () => {
     expect(callEventsUrl("a/b c")).toMatch(/\/sse\/calls\/a%2Fb%20c$/);
   });
 
+  it("adds the stream key as ?key= when given", () => {
+    expect(callEventsUrl("CA00", "ab12")).toMatch(/\/sse\/calls\/CA00\?key=ab12$/);
+    expect(callEventsUrl("CA00", "a&b")).toMatch(/\?key=a%26b$/);
+  });
+
   it("sends no credentials and delivers valid events from named and unnamed messages", () => {
     const { handlers, latest } = harness();
     expect(latest().init).toEqual({ withCredentials: false });

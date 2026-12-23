@@ -7,6 +7,8 @@ export type VoiceState = "idle" | "connecting" | "in-call" | "ended" | "error" |
 
 /** The parts of the SDK we use, so tests can pass a fake. */
 export interface CallLike {
+  /** Empty until "accept". For outgoing calls the SDK spells the key CallSID. */
+  readonly parameters: Record<string, string>;
   on(event: "accept" | "disconnect" | "cancel" | "reject", fn: () => void): unknown;
   on(event: "error", fn: (err: unknown) => void): unknown;
   on(event: "volume", fn: (input: number, output: number) => void): unknown;
@@ -43,11 +45,21 @@ export const twilioDevice: DeviceFactory = async (token) => {
   return new Device(token, { logLevel: "error", closeProtection: true }) as unknown as DeviceLike;
 };
 
+const CALL_SID = /^CA[0-9a-f]{32}$/;
+
+/** The answered call's CallSid, or null if missing or malformed. */
+export function callSidOf(call: Pick<CallLike, "parameters">): string | null {
+  const sid = call.parameters?.CallSID ?? call.parameters?.CallSid ?? null;
+  return sid && CALL_SID.test(sid) ? sid : null;
+}
+
 export interface VoiceCallOptions {
   /** Custom parameters for the TwiML App (scenario, lang). Never a phone number. */
   params: Record<string, string>;
   onState: (state: VoiceState, message?: string) => void;
   onVolume?: (input: number, output: number) => void;
+  /** After "accept": the CallSid and stream_key that open /sse/calls/{CallSid}?key=…. */
+  onStream?: (callSid: string, streamKey: string) => void;
   getToken?: (signal?: AbortSignal) => Promise<VoiceToken>;
   createDevice?: DeviceFactory;
 }
@@ -65,6 +77,7 @@ export function startVoiceCall({
   params,
   onState,
   onVolume,
+  onStream,
   getToken = getVoiceToken,
   createDevice = twilioDevice,
 }: VoiceCallOptions): VoiceCallHandle {
@@ -88,7 +101,7 @@ export function startVoiceCall({
   onState("connecting");
   void (async () => {
     try {
-      const { token } = await getToken(abort.signal);
+      const { token, stream_key: streamKey } = await getToken(abort.signal);
       if (done) return;
       device = await createDevice(token);
       if (done) return device.destroy();
@@ -96,7 +109,12 @@ export function startVoiceCall({
       const c = await device.connect({ params });
       if (done) return c.disconnect();
       call = c;
-      c.on("accept", () => !done && onState("in-call"));
+      c.on("accept", () => {
+        if (done) return;
+        onState("in-call");
+        const sid = callSidOf(c);
+        if (sid && streamKey && onStream) onStream(sid, streamKey);
+      });
       c.on("disconnect", () => finish("ended"));
       c.on("cancel", () => finish("ended"));
       c.on("reject", () => finish("ended"));
