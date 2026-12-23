@@ -101,6 +101,7 @@ export function startVoiceCall({
   onState("connecting");
   void (async () => {
     try {
+      // stream_key is optional until the server sends it (S2b).
       const { token, stream_key: streamKey } = await getToken(abort.signal);
       if (done) return;
       device = await createDevice(token);

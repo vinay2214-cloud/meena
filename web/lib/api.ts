@@ -1,6 +1,8 @@
 // Typed fetch for the Meena server (docs/05-API-AND-DATA-CONTRACTS.md §1, §6).
 // Every failure becomes an ApiError with a plain-language message; raw server text is never shown.
 import { API_BASE } from "@/lib/config";
+import { voiceTokenSchema, type VoiceToken } from "@/lib/contracts/generated/voice-token";
+import { matchesSchema } from "@/lib/contracts/validate";
 
 export type ApiErrorCode =
   | "KILL_SWITCH"
@@ -106,27 +108,11 @@ export async function apiFetch<T = void>(path: string, req: ApiRequest<T> = {}):
 
 // ---- endpoints with documented response shapes --------------------------------------------
 
-export interface VoiceToken {
-  token: string;
-  identity: string;
-  expires_at: string;
-  /**
-   * Opens the event streams of calls made with this token (docs/02 §12). Null until the server
-   * sends it (S2b). Kept in memory only: never logged, stored or shown in the address bar.
-   */
-  stream_key: string | null;
-}
+export type { VoiceToken };
 
+/** Validates the token body against contracts/voice-token.schema.json. */
 function parseVoiceToken(json: unknown): VoiceToken | null {
-  if (typeof json !== "object" || json === null) return null;
-  const { token, identity, expires_at, stream_key } = json as Record<string, unknown>;
-  if (typeof token !== "string" || typeof identity !== "string" || typeof expires_at !== "string") {
-    return null;
-  }
-  if (stream_key !== undefined && (typeof stream_key !== "string" || !/^[0-9a-f]{16,128}$/.test(stream_key))) {
-    return null;
-  }
-  return { token, identity, expires_at, stream_key: stream_key ?? null };
+  return matchesSchema(voiceTokenSchema, json) ? (json as VoiceToken) : null;
 }
 
 /** GET /api/voice/token. Callers must not retry in a loop (rate-limited). */

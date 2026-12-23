@@ -120,6 +120,7 @@ function unionType(schema, file) {
 for (const [schemaFile, outFile, constName] of [
   ["sse-event.schema.json", "sse-event.ts", "sseEventSchema"],
   ["turn-tags.schema.json", "turn-tags.ts", null],
+  ["voice-token.schema.json", "voice-token.ts", "voiceTokenSchema"],
 ]) {
   const schema = JSON.parse(readFileSync(join(contractsDir, schemaFile), "utf8"));
   if (schema.type !== "object" || !schema.title) {
