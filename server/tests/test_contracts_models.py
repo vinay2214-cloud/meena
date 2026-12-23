@@ -104,7 +104,9 @@ def test_example_stream_round_trips(line: str) -> None:
         ("feedback.ready", {"report_url": "//evil.example.test/x"}),
         ("feedback.ready", {"report_url": "/report/x\n"}),
         ("usage.update", {"spent_usd": 1, "daily_cap_usd": 10}),
-        ("usage.update", {"spent_usd": 1, "cap_usd": 10, "period": "day"}),
+        ("usage.update", {"spent_usd": 1, "cap_usd": 10, "period": "day", "status": "ok"}),
+        ("usage.update", {"spent_usd": 1, "cap_usd": 10, "period": "month"}),
+        ("usage.update", {"spent_usd": 9, "cap_usd": 10, "period": "month", "status": "high"}),
         ("trust.changed", {"trust": 30, "stance": "guarded", "delta": 0, "reason_codes": ["X"]}),
     ],
 )
@@ -117,7 +119,10 @@ def test_events_outside_the_contract_are_rejected(event_type: str, data: dict[st
 @pytest.mark.parametrize(
     ("event_type", "data"),
     [
-        ("usage.update", {"spent_usd": 8.25, "cap_usd": 10, "period": "month"}),
+        (
+            "usage.update",
+            {"spent_usd": 8.25, "cap_usd": 10, "period": "month", "status": "warning"},
+        ),
         (
             "trust.changed",
             {

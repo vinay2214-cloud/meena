@@ -145,11 +145,12 @@ class UsageUpdateData(_Contract):
     spent_usd: Usd
     cap_usd: Usd
     period: Literal["month"]
+    status: Literal["ok", "warning", "exhausted"]
 
 
 class Event[TypeT: str, DataT: _Contract](_Contract):
     v: Literal[1]
-    call_id: str
+    call_id: str  # Twilio CallSid for voice calls; the text-twin session id (docs/05 §3)
     ts: AwareDatetime
     type: TypeT
     data: DataT

@@ -210,14 +210,15 @@
     },
     {
       "title": "UsageUpdate",
-      "description": "Admin only. Spend and cap for the current calendar month in UTC.",
+      "description": "Admin only. Spend and cap for the current calendar month in UTC. The server sets status: warning from 80% of the cap, exhausted at 100%. The UI shows status as sent and never computes it.",
       "properties": { "type": { "const": "usage.update" }, "data": {
         "type": "object", "additionalProperties": false,
-        "required": ["spent_usd", "cap_usd", "period"],
+        "required": ["spent_usd", "cap_usd", "period", "status"],
         "properties": {
           "spent_usd": { "type": "number", "minimum": 0 },
           "cap_usd": { "type": "number", "minimum": 0 },
-          "period": { "const": "month" }
+          "period": { "const": "month" },
+          "status": { "enum": ["ok", "warning", "exhausted"] }
         }
       } }
     }

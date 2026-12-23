@@ -9,13 +9,13 @@
 | `POST /twiml` | Twilio signature | Entry for PSTN and browser calls. Returns language `<Gather>` or `<Connect><ConversationRelay>`; or "demo busy" if kill switch on. Params: `From`, `CallSid`, `Digits`, custom `scenario`, `lang` |
 | `POST /connect-action` | Twilio signature | `<Connect action>` callback after ConversationRelay ends. Reads `HandoffData`/status; returns `<Dial>`, `<Say>` or `<Hangup>` |
 | `POST /sms-status` | Twilio signature | SMS delivery status callback |
-| `GET /api/voice/token` | rate-limit, kill-switch | Returns `{token, identity, expires_at}`; TTL 10 min |
+| `GET /api/voice/token` | rate-limit, kill-switch | Returns `{token, identity, expires_at, stream_key}`; TTL 10 min. `stream_key` opens the event streams of calls made with this token (`docs/02` §7) |
 | `GET /api/config` | public | Feature flags: languages enabled, scenarios, number, limits, version |
 | `GET /api/calls/{id}` | caller_key cookie or admin | Call detail |
 | `GET /api/calls/{id}/report` | same | Feedback report JSON |
 | `GET /api/memory` | caller_key cookie | MemorySnapshot |
 | `DELETE /api/memory` | caller_key cookie | Forget me |
-| `GET /sse/calls/{id}` | caller_key cookie or token | Server-sent events (live) |
+| `GET /sse/calls/{id}?key=…` | `stream_key` of the identity that started the call | Server-sent events (live). `id` is the Twilio CallSid. Unknown call, other identity or bad key: 404 `NOT_FOUND`, same body |
 | `POST /api/text/session` | rate-limit | Create text-twin session |
 | `WS /ws/text/{session}` | rate-limit | Text twin chat (same pipeline) |
 | `WS /ws/relay` | Twilio signature on handshake | ConversationRelay endpoint |
@@ -61,7 +61,7 @@ Provider names and voices come from `content/voices.yaml` (to be created after t
 
 ## 3. SSE events (to `web/`)
 
-All events: `{ "v":1, "call_id": "...", "ts": "ISO-8601", "type": "...", "data": {...} }`. Schema file: `contracts/sse-event.schema.json`.
+All events: `{ "v":1, "call_id": "...", "ts": "ISO-8601", "type": "...", "data": {...} }`. `call_id` is the Twilio CallSid for voice calls and the session id for the text twin. Schema file: `contracts/sse-event.schema.json`.
 
 | type | data |
 |---|---|
@@ -76,7 +76,7 @@ All events: `{ "v":1, "call_id": "...", "ts": "ISO-8601", "type": "...", "data":
 | `safety.flag` | `kind (filter_trip|oos_advice|pause), idx` |
 | `call.completed` | `outcome, duration_s, report_url` |
 | `feedback.ready` | `report_url` |
-| `usage.update` | `spent_usd, cap_usd, period` (`month`, UTC; admin only) |
+| `usage.update` | `spent_usd, cap_usd, period` (`month`, UTC), `status` (`ok|warning|exhausted`, set by the server); admin only |
 
 ## 4. SQLite DDL (Python creates via migrations; WAL mode)
 
