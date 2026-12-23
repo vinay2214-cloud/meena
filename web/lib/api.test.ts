@@ -26,7 +26,18 @@ describe("getVoiceToken", () => {
 
   it("keeps the stream_key, and allows it to be absent until the server sends it", async () => {
     expect((await token({ ...base, stream_key: "ab".repeat(32) })).stream_key).toBe("ab".repeat(32));
-    expect((await token(base)).stream_key).toBeNull();
+    expect((await token(base)).stream_key).toBeUndefined();
+  });
+
+  it("accepts what the server returns today (isoformat with +00:00)", async () => {
+    const today = { token: "a.b.c", identity: "trainee_0123456789abcdef", expires_at: "2026-12-23T10:10:00+00:00" };
+    expect(await token(today)).toEqual(today);
+  });
+
+  it("rejects a body that breaks the contract", async () => {
+    for (const bad of [{ ...base, token: "" }, { ...base, expires_at: "soon" }, { ...base, extra: 1 }, { token: "t" }]) {
+      expect((await caught(token(bad))).code).toBe("BAD_RESPONSE");
+    }
   });
 
   it("rejects a malformed stream_key", async () => {

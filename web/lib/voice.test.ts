@@ -27,7 +27,7 @@ function fakeCall() {
   return call;
 }
 
-type Tok = { token: string; identity: string; expires_at: string; stream_key: string | null };
+type Tok = { token: string; identity: string; expires_at: string; stream_key?: string };
 function setup({
   token = Promise.resolve<Tok>({ token: "secret.jwt", identity: "i", expires_at: "x", stream_key: KEY }),
 }: { token?: Promise<Tok> } = {}) {
@@ -101,7 +101,7 @@ describe("startVoiceCall", () => {
     let resolve!: (v: Tok) => void;
     const { handle, createDevice, states } = setup({ token: new Promise((r) => (resolve = r)) });
     handle.hangup();
-    resolve({ token: "late", identity: "i", expires_at: "x", stream_key: null });
+    resolve({ token: "late", identity: "i", expires_at: "x" });
     await tick();
     expect(createDevice).not.toHaveBeenCalled();
     expect(states.map(([s]) => s)).toEqual(["connecting", "ended"]);
@@ -122,7 +122,7 @@ describe("startVoiceCall", () => {
     bad.call.emit("accept");
     expect(bad.onStream).not.toHaveBeenCalled();
 
-    const noKey = setup({ token: Promise.resolve({ token: "t", identity: "i", expires_at: "x", stream_key: null }) });
+    const noKey = setup({ token: Promise.resolve({ token: "t", identity: "i", expires_at: "x" }) });
     await tick();
     noKey.call.parameters = { CallSID: SID };
     noKey.call.emit("accept");
