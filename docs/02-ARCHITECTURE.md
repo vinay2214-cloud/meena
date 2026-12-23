@@ -154,7 +154,7 @@ Adapters: **SQLite** (default, always built) and **Twilio Conversation Memory/Or
 
 ### Monthly budget (built in S11; not enforced yet)
 - **Spend:** each call's estimated cost (Twilio minutes plus LLM tokens) is added to the `usage` row for its UTC day. Month spend is the sum of the rows from the 1st of the current UTC month. A new month starts at zero; nothing is reset by hand.
-- **80% of the cap:** log `budget.warning` once per month, with amounts only, and send it in the admin `usage.update` event (`spent_usd`, `cap_usd`, `period: "month"`). Calls continue.
+- **80% of the cap:** log `budget.warning` once per month, with amounts only, and send it in the admin `usage.update` event (`spent_usd`, `cap_usd`, `period: "month"`, `status`). The server sets `status`: `ok` below 80%, `warning` from 80%, `exhausted` at 100%. The UI shows it as sent and never computes it. Calls continue.
 - **100% of the cap:** new calls stop.
   - `GET /api/voice/token` returns 503 `BUDGET_EXHAUSTED`.
   - `POST /twiml` speaks the `demo_busy` fixed line and hangs up, logging `BUDGET_EXHAUSTED`. It never sends Twilio an empty error (golden rule 2).
