@@ -9,7 +9,7 @@
 | `POST /twiml` | Twilio signature | Entry for PSTN and browser calls. Returns language `<Gather>` or `<Connect><ConversationRelay>`; or "demo busy" if kill switch on. Params: `From`, `CallSid`, `Digits`, custom `scenario`, `lang` |
 | `POST /connect-action` | Twilio signature | `<Connect action>` callback after ConversationRelay ends. Reads `HandoffData`/status; returns `<Dial>`, `<Say>` or `<Hangup>` |
 | `POST /sms-status` | Twilio signature | SMS delivery status callback |
-| `GET /api/voice/token` | rate-limit, kill-switch | Returns `{token, identity, expires_at, stream_key}`; TTL 10 min. `stream_key` opens the event streams of calls made with this token (`docs/02` §7) |
+| `GET /api/voice/token` | rate-limit, kill-switch | Returns `{token, identity, expires_at, stream_key}`; TTL 10 min. `stream_key` opens the event streams of calls made with this token (`docs/02` §12) |
 | `GET /api/config` | public | Feature flags: languages enabled, scenarios, number, limits, version |
 | `GET /api/calls/{id}` | caller_key cookie or admin | Call detail |
 | `GET /api/calls/{id}/report` | same | Feedback report JSON |
