@@ -142,7 +142,7 @@ class TurnTags(BaseModel):
 
 ## 6. Error codes
 
-`KILL_SWITCH`, `RATE_LIMITED`, `BUDGET_EXCEEDED`, `INVALID_SIGNATURE`, `TOKEN_EXPIRED`, `NOT_FOUND`, `LLM_UNAVAILABLE`, `INTERNAL`.
+`KILL_SWITCH`, `RATE_LIMITED`, `BUDGET_EXHAUSTED`, `INVALID_SIGNATURE`, `TOKEN_EXPIRED`, `NOT_FOUND`, `LLM_UNAVAILABLE`, `INTERNAL`.
 
 ## 7. Example payloads
 Examples live in `contracts/examples/` (create during Sprint 0): `turn.tags.json`, `report.json`, `memory.json`, `sse-stream.ndjson`. The web app mocks against these before the server exists.

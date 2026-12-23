@@ -78,7 +78,7 @@ Same number or browser identity. Meena opens with continuity: "You said you'd co
 | FR-11 | Live dashboard over SSE: transcript, state, latency, trust, events | P0 |
 | FR-12 | Browser calling via Twilio Voice JS SDK with short-lived tokens (10 min TTL) | P0 |
 | FR-13 | Kill switch (env + admin) disables `/twiml` and token minting with a friendly message | P0 |
-| FR-14 | Caps: per-IP, per-day budget, per-call max duration (default 240 s) | P0 |
+| FR-14 | Caps: per-IP, monthly budget (UTC calendar month), per-call max duration (default 240 s) | P0 |
 | FR-15 | Text twin: same pipeline over `/ws/text` and a chat page, zero Twilio cost | P1 |
 | FR-16 | Web recap always (MVP). SMS recap to verified/US numbers is a stretch goal behind `FEATURE_SMS_RECAP` | P1 web / Stretch SMS |
 | FR-17 | Pause + human handoff via `end.handoffData` and `<Connect action>` → `<Dial>` | P1 |
@@ -98,7 +98,7 @@ Same number or browser identity. Meena opens with continuity: "You said you'd co
 | Security | Signature checks, secrets in env only, geo permissions on, outbound off, rate limits, scoped API keys on the main account (no subaccount), no PII in logs |
 | Privacy | Synthetic persona; trainee identity hashed; transcripts auto-deleted at 7 days; explicit consent screen; no audio storage |
 | Accessibility | WCAG 2.2 AA on web; live captions always on; keyboard operable; reduced-motion orb fallback |
-| Cost | ≤ $0.45 per 4-minute call all-in; hard stop at daily budget |
+| Cost | ≤ $0.45 per 4-minute call all-in; new calls stop at the monthly budget |
 | Portability | `docker compose up` + `.env` runs everything locally with ngrok |
 
 ## 8. Safety and ethics requirements

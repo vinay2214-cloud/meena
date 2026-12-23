@@ -47,7 +47,7 @@ Principle: **model proposes, code disposes.** The LLM tags what happened and spe
 | `server/app/llm/` | `LLMClient` protocol; `gemini_client.py` (default), `anthropic_client.py` (optional) | Only place that imports an LLM SDK; model from env, never hard-coded |
 | `server/app/feedback/writer.py` | Post-call feedback from ledger; web recap (SMS recap text is stretch) | Cites turn numbers; describes, does not grade |
 | `server/app/api/` | REST + SSE for web, token minting, admin | Admin by `ADMIN_TOKEN` |
-| `server/app/infra/limits.py` | Per-IP, daily budget, per-call duration, kill switch | Fail closed |
+| `server/app/infra/limits.py` | Per-IP, monthly budget, per-call duration, kill switch | Fail closed |
 | `web/` | Next.js console (see `04-UX-UI-SPEC.md`) | Reads only from `/api` and `/sse` |
 | `contracts/` | JSON Schemas for SSE events, API, tags | Single source of truth; types generated for TS and Python |
 | `content/` | `fact_sheet.yaml`, `rubric.yaml`, `scenarios/*.yaml`, `fallbacks.yaml` | Versioned; clinical content gated by review status |
@@ -147,10 +147,20 @@ Adapters: **SQLite** (default, always built) and **Twilio Conversation Memory/Or
 | Outbound | **None**. No `/api/call` route. Geo Permissions: outbound voice off; inbound as needed |
 | Token | Voice SDK AccessToken, TTL 10 min, `VoiceGrant(outgoing_application_sid=…, incoming_allow=False)`, random identity |
 | Limits | 3 browser calls/IP/hour, 40 calls/day global (configurable), `MAX_CALL_SECONDS=240` |
-| Budget | Usage triggers + `DAILY_BUDGET_USD`; when exceeded → kill switch auto-on |
+| Budget | `MONTHLY_BUDGET_USD` (default 10) per calendar month in UTC; see "Monthly budget" below. Twilio usage triggers as a backstop |
 | Kill switch | `KILL_SWITCH=1` env or admin toggle (DB flag); both channels respond with "demo busy; use the text twin or watch the video" |
 | Twilio | **Main account** (no subaccount) with scoped API key; geo permissions; signature validation; no secrets in repo |
 | Text twin | Same pipeline, no Twilio cost, always available as testing fallback |
+
+### Monthly budget (built in S11; not enforced yet)
+- **Spend:** each call's estimated cost (Twilio minutes plus LLM tokens) is added to the `usage` row for its UTC day. Month spend is the sum of the rows from the 1st of the current UTC month. A new month starts at zero; nothing is reset by hand.
+- **80% of the cap:** log `budget.warning` once per month, with amounts only, and send it in the admin `usage.update` event (`spent_usd`, `cap_usd`, `period: "month"`, `status`). The server sets `status`: `ok` below 80%, `warning` from 80%, `exhausted` at 100%. The UI shows it as sent and never computes it. Calls continue.
+- **100% of the cap:** new calls stop.
+  - `GET /api/voice/token` returns 503 `BUDGET_EXHAUSTED`.
+  - `POST /twiml` speaks the `demo_busy` fixed line and hangs up, logging `BUDGET_EXHAUSTED`. It never sends Twilio an empty error (golden rule 2).
+  - A call in progress finishes its current reply, then ends at the next turn with `end` reason `budget`. `/connect-action` speaks `time_close`.
+- **Order of checks:** kill switch, then budget, then per-IP limit. The 240 s call limit, the per-IP token limit and `KILL_SWITCH` are unchanged.
+- **Fail closed:** if the month's spend cannot be read, refuse new calls as if the budget were exhausted.
 
 Reason: a public outbound-call endpoint on a Twilio demo cost one team $971.50 in about four hours (Twilio's own case study). Never repeat that pattern.
 
