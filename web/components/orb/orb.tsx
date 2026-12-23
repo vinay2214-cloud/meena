@@ -8,6 +8,7 @@ import styles from "./orb.module.css";
 export const ORB_STATES = [
   "idle",
   "connecting",
+  "in-call",
   "disclosure",
   "listening",
   "thinking",
@@ -39,7 +40,12 @@ const clamp01 = (n: number) => Math.min(1, Math.max(0, Number.isFinite(n) ? n : 
  * NEXT_PUBLIC_ORB_WEBGL=1; this one stays as the fallback.
  */
 export function Orb({ state, inputLevel, outputLevel, trust = null, className }: OrbProps) {
-  const level = state === "listening" ? inputLevel : state === "speaking" ? outputLevel : undefined;
+  const level =
+    state === "listening" || state === "in-call"
+      ? inputLevel
+      : state === "speaking"
+        ? outputLevel
+        : undefined;
   const style = {
     "--orb-warmth": `${trust === null ? 0 : clamp01(trust / 100) * 100}%`,
     ...(level !== undefined ? { "--orb-level": clamp01(level) } : {}),

@@ -18,6 +18,8 @@ import type {
 export type CallStatus =
   | "idle"
   | "connecting"
+  /** Voice connected; the server has not reported a call state yet. */
+  | "in-call"
   | "disclosure"
   | "listening"
   | "thinking"
@@ -79,6 +81,8 @@ export type CallAction =
   | { type: "connection"; status: ConnectionStatus }
   | { type: "busy"; message: string }
   | { type: "fail"; message: string }
+  /** The voice call was answered. */
+  | { type: "accepted" }
   /** The trainee ended the call locally (End button). */
   | { type: "hangup" }
   | { type: "reset" };
@@ -274,6 +278,9 @@ export function callSessionReducer(s: CallSessionState, action: CallAction): Cal
 
     case "fail":
       return TERMINAL.has(s.status) ? s : { ...s, status: "error", message: action.message };
+
+    case "accepted":
+      return s.status === "connecting" ? { ...s, status: "in-call" } : s;
 
     case "hangup":
       return s.status === "idle" || TERMINAL.has(s.status) ? s : { ...s, status: "ended" };

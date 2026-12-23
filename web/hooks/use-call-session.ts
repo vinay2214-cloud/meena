@@ -69,6 +69,15 @@ export function useCallSession({ sourceFactory }: UseCallSessionOptions = {}) {
 
   const fail = useCallback((message: string) => dispatch({ type: "fail", message }), []);
 
+  /** A voice call is being set up (no event stream yet). */
+  const voiceConnecting = useCallback(() => {
+    stop();
+    dispatch({ type: "connect", callId: null });
+  }, [stop]);
+
+  /** The voice call was answered. */
+  const voiceAccepted = useCallback(() => dispatch({ type: "accepted" }), []);
+
   /** Ends the call from this side and stops listening for events. */
   const hangup = useCallback(() => {
     stop();
@@ -81,5 +90,5 @@ export function useCallSession({ sourceFactory }: UseCallSessionOptions = {}) {
   }, [state.status, stop]);
   useEffect(() => stop, [stop]);
 
-  return { state, start, stop, reset, markBusy, fail, hangup };
+  return { state, start, stop, reset, markBusy, fail, hangup, voiceConnecting, voiceAccepted };
 }

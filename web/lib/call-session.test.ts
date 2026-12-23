@@ -138,6 +138,14 @@ describe("callSessionReducer: lifecycle", () => {
     expect(run([{ type: "hangup" }], busy).status).toBe("busy");
   });
 
+  it("moves connecting to in-call when the voice call is answered, and only then", () => {
+    expect(run([{ type: "accepted" }], connected()).status).toBe("in-call");
+    const live = run(events([ev("state.changed", { state: "listening" })]), connected());
+    expect(run([{ type: "accepted" }], live).status).toBe("listening");
+    const inCall = run([{ type: "accepted" }], connected());
+    expect(run(events([ev("state.changed", { state: "disclosure" })]), inCall).status).toBe("disclosure");
+  });
+
   it("resets to idle", () => {
     expect(run([{ type: "reset" }], connected())).toBe(initialCallSession);
   });

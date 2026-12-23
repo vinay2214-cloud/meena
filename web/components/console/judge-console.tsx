@@ -15,8 +15,8 @@ import type { CallStatus } from "@/lib/call-session";
 import { MOCK_MODE } from "@/lib/config";
 import { LANGUAGES, MAX_CALL_SECONDS, SCENARIOS } from "@/lib/console-config";
 import { cn } from "@/lib/utils";
+import { startVoiceCall, type VoiceCallHandle } from "@/lib/voice";
 
-const NOT_YET_LIVE = "Browser calling isn't switched on yet. Use the text version for now.";
 // Announced to screen readers; turn-by-turn states are left to the transcript.
 const ANNOUNCE: ReadonlySet<CallStatus> = new Set(["connecting", "disclosure", "paused", "ended", "error", "busy"]);
 
@@ -39,7 +39,9 @@ function useRemaining(status: CallStatus): number | null {
 const textLink = "font-medium text-primary underline underline-offset-4";
 
 export function JudgeConsole() {
-  const { state, start, reset, fail, hangup } = useCallSession();
+  const { state, start, reset, fail, hangup, markBusy, voiceConnecting, voiceAccepted } = useCallSession();
+  const voice = useRef<VoiceCallHandle | null>(null);
+  const [levels, setLevels] = useState<{ input: number; output: number } | null>(null);
   const [scenario, setScenario] = useState(SCENARIOS[0].id);
   const [lang, setLang] = useState(LANGUAGES[0].code);
   const [consent, setConsent] = useState(false);
@@ -61,16 +63,45 @@ export function JudgeConsole() {
     if (started || resetDone) stateRef.current?.focus();
   }, [status]);
 
+  // Runs only after the consent dialog's Start call; the SDK asks for the microphone here.
   const call = useCallback(() => {
     setDialogOpen(false);
     setMuted(false);
-    if (MOCK_MODE) void start("mock");
-    else fail(NOT_YET_LIVE); // replaced by the Voice SDK flow in T7
-  }, [start, fail]);
-  const toggleMute = useCallback(() => setMuted((m) => !m), []);
+    setLevels(null);
+    if (MOCK_MODE) {
+      void start("mock");
+      return;
+    }
+    voice.current?.hangup();
+    voice.current = startVoiceCall({
+      params: { scenario, lang },
+      onVolume: (input, output) => setLevels({ input, output }),
+      onState: (next, message) => {
+        if (next === "connecting") voiceConnecting();
+        else if (next === "in-call") voiceAccepted();
+        else {
+          voice.current = null;
+          setLevels(null);
+          if (next === "busy") markBusy(message ?? "");
+          else if (next === "error") fail(message ?? "");
+          else hangup();
+        }
+      },
+    });
+  }, [start, scenario, lang, voiceConnecting, voiceAccepted, markBusy, fail, hangup]);
+
+  const toggleMute = useCallback(() => {
+    voice.current?.mute(!muted);
+    setMuted(!muted);
+  }, [muted]);
+  const end = useCallback(() => {
+    if (voice.current) voice.current.hangup();
+    else hangup();
+  }, [hangup]);
+  useEffect(() => () => voice.current?.hangup(), []);
 
   const controls = (
-    <CallControls controls={controlsFor(status)} muted={muted} onMute={toggleMute} onEnd={hangup} />
+    <CallControls controls={controlsFor(status)} muted={muted} onMute={toggleMute} onEnd={end} />
   );
 
   return (
@@ -90,7 +121,13 @@ export function JudgeConsole() {
         </h1>
 
         <div className="flex flex-col items-center gap-3 py-2">
-          <Orb state={status} trust={state.trust?.value ?? null} className="max-w-48 sm:max-w-56" />
+          <Orb
+            state={status}
+            trust={state.trust?.value ?? null}
+            inputLevel={levels?.input}
+            outputLevel={levels?.output}
+            className="max-w-48 sm:max-w-56"
+          />
           <p
             id="call-state"
             ref={stateRef}

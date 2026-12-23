@@ -4,6 +4,7 @@ import type { CallStatus } from "@/lib/call-session";
 const LABELS: Record<CallStatus, string> = {
   idle: "Ready",
   connecting: "Connecting…",
+  "in-call": "In call with Meena",
   disclosure: "Practice line. Meena is an AI character.",
   listening: "Listening…",
   thinking: "Meena is thinking…",
@@ -27,7 +28,7 @@ export interface Controls {
   end: boolean;
 }
 
-const IN_CALL: ReadonlySet<CallStatus> = new Set(["listening", "thinking", "speaking", "interrupted"]);
+const IN_CALL: ReadonlySet<CallStatus> = new Set(["in-call", "listening", "thinking", "speaking", "interrupted"]);
 
 export function controlsFor(status: CallStatus): Controls {
   return {

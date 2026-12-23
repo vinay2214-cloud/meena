@@ -21,7 +21,7 @@ This project is MIT-licensed. For every third-party component copied or installe
 | ElevenLabs UI Orb (optional) | github.com/elevenlabs/ui | | MIT per page copy | orb | ☐ read LICENSE before use |
 | LiveKit Agents UI visuals (optional) | github.com/livekit/components-js | | Apache-2.0 (npm) | visualiser | ☐ read LICENSE, NOTICE |
 | shadcn AI Elements | via shadcn registry | | Apache-2.0 (npm) | message bubbles | ☐ |
-| @twilio/voice-sdk | npm | | Apache-2.0 (npm; verify) | browser calling | ☐ |
+| @twilio/voice-sdk | github.com/twilio/twilio-voice.js | 2.19.2 | Apache-2.0; bundles rtcpeerconnection-shim (BSD-3-Clause), backoff (MIT), loglevel (MIT) | browser calling (`web/lib/voice.ts`, loaded only when a call starts); brings @twilio/voice-errors 1.7.0 (BSD-3-Clause), events 3.3.0 (MIT), loglevel 1.9.2 (MIT), tslib (0BSD); no NOTICE file shipped | ☑ `LICENSE.md` incl. bundled-licence sections; transitive licences checked with `pnpm licenses list` |
 | twilio (Python) | github.com/twilio/twilio-python | 9.14.1 | MIT | TwiML builders, signature validation (`server/`) | ☑ `LICENSE` |
 | FastAPI | github.com/fastapi/fastapi | 0.168.3 | MIT | server framework | ☑ `LICENSE` |
 | pydantic | github.com/pydantic/pydantic | 2.14.4 | MIT | settings and message validation | ☑ `LICENSE` |
