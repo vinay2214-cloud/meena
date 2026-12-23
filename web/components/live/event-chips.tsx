@@ -21,6 +21,11 @@ export const EVENT_LABELS: Record<EventCode, string> = {
   INFO_DUMP: "A lot at once",
   PRESUMPTIVE_OVERRIDE: "Assumed a yes",
   OUT_OF_SCOPE_ADVICE: "Advice beyond the role",
+  // Set by code, not the tagger (contracts/sse-event.schema.json).
+  FACT_CONTRADICTION: "Differs from the fact sheet",
+  MEMORY_LAST_CALL_AGREED_OR_DEFERRED: "Remembers last call's plan",
+  MEMORY_FELT_PRESSURED: "Remembers feeling pressured",
+  MEMORY_BROKEN_PROMISE: "Remembers a promise not kept",
 };
 
 /** +4 / −3 / ±0, with a real minus sign. */
