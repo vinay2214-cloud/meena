@@ -21,7 +21,7 @@ async function caught(p: Promise<unknown>): Promise<ApiError> {
 }
 
 describe("apiFetch", () => {
-  it("sends credentials and returns parsed JSON", async () => {
+  it("sends no cross-origin credentials and returns parsed JSON", async () => {
     const fetchImpl = respond(200, { ok: true });
     const value = await apiFetch("/api/x", {
       fetchImpl,
@@ -29,8 +29,8 @@ describe("apiFetch", () => {
     });
     expect(value).toBe(true);
     expect(fetchImpl).toHaveBeenCalledWith(
-      "/api/x",
-      expect.objectContaining({ credentials: "include", method: "GET" }),
+      "http://localhost:8000/api/x",
+      expect.objectContaining({ credentials: "same-origin", method: "GET" }),
     );
   });
 

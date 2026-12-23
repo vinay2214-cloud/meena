@@ -76,8 +76,9 @@ export async function apiFetch<T = void>(path: string, req: ApiRequest<T> = {}):
     res = await fetchImpl(`${API_BASE}${path}`, {
       method,
       signal,
-      // The caller_key cookie identifies the trainee; the server is on another origin in dev.
-      credentials: "include",
+      // No cross-origin credentials: the server's CORS allowlist is GET-only without
+      // credentials (issue #17). Cookies still flow if web and API share one origin.
+      credentials: "same-origin",
       headers: {
         Accept: "application/json",
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
