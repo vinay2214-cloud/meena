@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { CallControls } from "@/components/console/call-controls";
 import { CallSetup } from "@/components/console/call-setup";
+import { ConsentDialog } from "@/components/console/consent-dialog";
+import { LivePanel } from "@/components/console/live-panel";
 import { Orb } from "@/components/orb/orb";
 import { Button } from "@/components/ui/button";
 import { useCallSession } from "@/hooks/use-call-session";
@@ -12,8 +14,9 @@ import { controlsFor, formatClock, isActive, stateLabel } from "@/lib/call-label
 import type { CallStatus } from "@/lib/call-session";
 import { MOCK_MODE } from "@/lib/config";
 import { LANGUAGES, MAX_CALL_SECONDS, SCENARIOS } from "@/lib/console-config";
+import { cn } from "@/lib/utils";
+import { startVoiceCall, type VoiceCallHandle } from "@/lib/voice";
 
-const NOT_YET_LIVE = "Browser calling isn't switched on yet. Use the text version for now.";
 // Announced to screen readers; turn-by-turn states are left to the transcript.
 const ANNOUNCE: ReadonlySet<CallStatus> = new Set(["connecting", "disclosure", "paused", "ended", "error", "busy"]);
 
@@ -35,12 +38,15 @@ function useRemaining(status: CallStatus): number | null {
 
 const textLink = "font-medium text-primary underline underline-offset-4";
 
-export function JudgeConsole({ live }: { live?: ReactNode }) {
-  const { state, start, reset, fail, hangup } = useCallSession();
+export function JudgeConsole() {
+  const { state, start, reset, fail, hangup, markBusy, voiceConnecting, voiceAccepted } = useCallSession();
+  const voice = useRef<VoiceCallHandle | null>(null);
+  const [levels, setLevels] = useState<{ input: number; output: number } | null>(null);
   const [scenario, setScenario] = useState(SCENARIOS[0].id);
   const [lang, setLang] = useState(LANGUAGES[0].code);
   const [consent, setConsent] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const remaining = useRemaining(state.status);
   const { status } = state;
   const active = isActive(status);
@@ -57,19 +63,55 @@ export function JudgeConsole({ live }: { live?: ReactNode }) {
     if (started || resetDone) stateRef.current?.focus();
   }, [status]);
 
+  // Runs only after the consent dialog's Start call; the SDK asks for the microphone here.
   const call = useCallback(() => {
+    setDialogOpen(false);
     setMuted(false);
-    if (MOCK_MODE) void start("mock");
-    else fail(NOT_YET_LIVE); // replaced by the Voice SDK flow in T7
-  }, [start, fail]);
-  const toggleMute = useCallback(() => setMuted((m) => !m), []);
+    setLevels(null);
+    if (MOCK_MODE) {
+      void start("mock");
+      return;
+    }
+    voice.current?.hangup();
+    voice.current = startVoiceCall({
+      params: { scenario, lang },
+      onVolume: (input, output) => setLevels({ input, output }),
+      onState: (next, message) => {
+        if (next === "connecting") voiceConnecting();
+        else if (next === "in-call") voiceAccepted();
+        else {
+          voice.current = null;
+          setLevels(null);
+          if (next === "busy") markBusy(message ?? "");
+          else if (next === "error") fail(message ?? "");
+          else hangup();
+        }
+      },
+    });
+  }, [start, scenario, lang, voiceConnecting, voiceAccepted, markBusy, fail, hangup]);
+
+  const toggleMute = useCallback(() => {
+    voice.current?.mute(!muted);
+    setMuted(!muted);
+  }, [muted]);
+  const end = useCallback(() => {
+    if (voice.current) voice.current.hangup();
+    else hangup();
+  }, [hangup]);
+  useEffect(() => () => voice.current?.hangup(), []);
 
   const controls = (
-    <CallControls controls={controlsFor(status)} muted={muted} onMute={toggleMute} onEnd={hangup} />
+    <CallControls controls={controlsFor(status)} muted={muted} onMute={toggleMute} onEnd={end} />
   );
 
   return (
-    <div className="mx-auto grid w-full max-w-7xl flex-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:py-10">
+    <div
+      className={cn(
+        "mx-auto grid w-full max-w-7xl flex-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:py-10",
+        // Room for the controls pinned to the bottom on phones.
+        active && "pb-24 sm:pb-6",
+      )}
+    >
       <section
         aria-labelledby="practice-heading"
         className="flex flex-col gap-6 rounded-xl border bg-card p-5 shadow-card sm:p-6"
@@ -79,7 +121,13 @@ export function JudgeConsole({ live }: { live?: ReactNode }) {
         </h1>
 
         <div className="flex flex-col items-center gap-3 py-2">
-          <Orb state={status} trust={state.trust?.value ?? null} className="max-w-48 sm:max-w-56" />
+          <Orb
+            state={status}
+            trust={state.trust?.value ?? null}
+            inputLevel={levels?.input}
+            outputLevel={levels?.output}
+            className="max-w-48 sm:max-w-56"
+          />
           <p
             id="call-state"
             ref={stateRef}
@@ -138,7 +186,6 @@ export function JudgeConsole({ live }: { live?: ReactNode }) {
             <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 p-3 backdrop-blur sm:hidden">
               {controls}
             </div>
-            <div aria-hidden="true" className="h-16 sm:hidden" />
           </>
         )}
 
@@ -150,10 +197,18 @@ export function JudgeConsole({ live }: { live?: ReactNode }) {
             onLang={setLang}
             consent={consent}
             onConsent={setConsent}
-            onCall={call}
+            onCall={() => setDialogOpen(true)}
             calling={false}
           />
         )}
+        <ConsentDialog
+          open={dialogOpen}
+          onOpenChange={setDialogOpen}
+          languages={LANGUAGES}
+          lang={lang}
+          onLang={setLang}
+          onStart={call}
+        />
       </section>
 
       <section
@@ -163,11 +218,7 @@ export function JudgeConsole({ live }: { live?: ReactNode }) {
         <h2 id="live-heading" className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
           Live transcript
         </h2>
-        {live ?? (
-          <p className="m-auto max-w-xs text-center text-muted-foreground">
-            The conversation shows here as you talk, with what Meena noticed.
-          </p>
-        )}
+        <LivePanel state={state} />
       </section>
     </div>
   );

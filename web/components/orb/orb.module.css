@@ -76,15 +76,17 @@
   animation: ripple 1.2s ease-out infinite;
 }
 
-/* listening: ring follows the microphone level */
-.orb[data-state="listening"] .ring {
+/* listening (and in-call before the server reports a state): ring follows the audio level */
+.orb[data-state="listening"] .ring,
+.orb[data-state="in-call"] .ring {
   opacity: calc(0.35 + var(--orb-level) * 0.65);
   transform: scale(calc(1.04 + var(--orb-level) * 0.22));
   transition:
     transform 80ms linear,
     opacity 80ms linear;
 }
-.orb[data-state="listening"][data-level="simulated"] .ring {
+.orb[data-state="listening"][data-level="simulated"] .ring,
+.orb[data-state="in-call"][data-level="simulated"] .ring {
   animation: listen 1.6s ease-in-out infinite;
 }
 
@@ -180,6 +182,7 @@
     transform: none !important;
   }
   .orb[data-state="listening"] .ring,
+  .orb[data-state="in-call"] .ring,
   .orb[data-state="speaking"] .ring {
     opacity: 0.6;
   }

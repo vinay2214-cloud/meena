@@ -6,6 +6,7 @@ export type ApiErrorCode =
   | "KILL_SWITCH"
   | "RATE_LIMITED"
   | "BUDGET_EXCEEDED"
+  | "BUDGET_EXHAUSTED"
   | "INVALID_SIGNATURE"
   | "TOKEN_EXPIRED"
   | "NOT_FOUND"
@@ -17,6 +18,7 @@ export type ApiErrorCode =
 const MESSAGES: Record<ApiErrorCode, string> = {
   KILL_SWITCH: "The demo is resting. Use the text version for now.",
   BUDGET_EXCEEDED: "The demo is resting. Use the text version for now.",
+  BUDGET_EXHAUSTED: "The demo is resting. Use the text version for now.",
   RATE_LIMITED: "You've reached the practice limit for now. Try the text version.",
   TOKEN_EXPIRED: "The session timed out. Start the call again.",
   NOT_FOUND: "I couldn't find that call.",
@@ -31,6 +33,7 @@ const MESSAGES: Record<ApiErrorCode, string> = {
 export const BUSY_CODES: ReadonlySet<ApiErrorCode> = new Set([
   "KILL_SWITCH",
   "BUDGET_EXCEEDED",
+  "BUDGET_EXHAUSTED",
   "RATE_LIMITED",
 ]);
 
@@ -56,6 +59,8 @@ function codeFrom(status: number, body: unknown): ApiErrorCode {
   if (typeof code === "string" && code in MESSAGES) return code as ApiErrorCode;
   if (status === 404) return "NOT_FOUND";
   if (status === 429) return "RATE_LIMITED";
+  // 503 without a known code: the demo is switched off (kill switch or budget).
+  if (status === 503) return "KILL_SWITCH";
   return "INTERNAL";
 }
 
@@ -76,8 +81,9 @@ export async function apiFetch<T = void>(path: string, req: ApiRequest<T> = {}):
     res = await fetchImpl(`${API_BASE}${path}`, {
       method,
       signal,
-      // The caller_key cookie identifies the trainee; the server is on another origin in dev.
-      credentials: "include",
+      // No cross-origin credentials: the server's CORS allowlist is GET-only without
+      // credentials (issue #17). Cookies still flow if web and API share one origin.
+      credentials: "same-origin",
       headers: {
         Accept: "application/json",
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
