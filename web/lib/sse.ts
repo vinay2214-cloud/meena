@@ -79,8 +79,8 @@ export function connectCallEvents(
 
   const open = () => {
     if (closed) return;
-    // withCredentials: the server identifies the caller by the caller_key cookie.
-    es = new EventSourceImpl(url, { withCredentials: true });
+    // No cross-origin credentials (issue #17); same-origin cookies are still sent.
+    es = new EventSourceImpl(url, { withCredentials: false });
     for (const name of EVENT_NAMES) es.addEventListener(name, onMessage);
     es.onopen = () => {
       if (closed) return;

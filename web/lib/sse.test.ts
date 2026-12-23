@@ -71,9 +71,9 @@ describe("connectCallEvents", () => {
     expect(callEventsUrl("a/b c")).toMatch(/\/sse\/calls\/a%2Fb%20c$/);
   });
 
-  it("sends cookies and delivers valid events from named and unnamed messages", () => {
+  it("sends no credentials and delivers valid events from named and unnamed messages", () => {
     const { handlers, latest } = harness();
-    expect(latest().init).toEqual({ withCredentials: true });
+    expect(latest().init).toEqual({ withCredentials: false });
     latest().onopen?.(new Event("open"));
     expect(handlers.onStatus).toHaveBeenLastCalledWith("open");
 
