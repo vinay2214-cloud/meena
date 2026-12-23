@@ -19,5 +19,209 @@
     },
     "data": { "type": "object" }
   },
-  "$comment": "Per-type data shapes are defined in docs/05-API-AND-DATA-CONTRACTS.md section 3. Add oneOf branches when freezing on 22 Dec."
+  "oneOf": [
+    {
+      "title": "CallStarted",
+      "properties": { "type": { "const": "call.started" }, "data": {
+        "type": "object", "additionalProperties": false,
+        "required": ["scenario_id", "lang", "call_number", "memory_snapshot_summary"],
+        "properties": {
+          "scenario_id": { "type": "string" },
+          "lang": { "type": "string" },
+          "call_number": { "type": "integer", "minimum": 1 },
+          "memory_snapshot_summary": { "type": ["string", "null"] }
+        }
+      } }
+    },
+    {
+      "title": "StateChanged",
+      "properties": { "type": { "const": "state.changed" }, "data": {
+        "type": "object", "additionalProperties": false,
+        "required": ["state"],
+        "properties": {
+          "state": { "enum": ["disclosure", "listening", "thinking", "speaking", "paused", "ended", "error"] }
+        }
+      } }
+    },
+    {
+      "title": "TurnUser",
+      "properties": { "type": { "const": "turn.user" }, "data": {
+        "type": "object", "additionalProperties": false,
+        "required": ["idx", "text", "lang"],
+        "properties": {
+          "idx": { "type": "integer", "minimum": 0 },
+          "text": { "type": "string" },
+          "lang": { "type": "string" }
+        }
+      } }
+    },
+    {
+      "title": "TurnTagsApplied",
+      "description": "Tags for one trainee turn after code validated them. delta is the trust change code applied for that code, not a model output. Codes after OUT_OF_SCOPE_ADVICE are added by code, never by the tagger.",
+      "properties": { "type": { "const": "turn.tags" }, "data": {
+        "type": "object", "additionalProperties": false,
+        "required": ["idx", "events", "fact_checks", "promises"],
+        "properties": {
+          "idx": { "type": "integer", "minimum": 0 },
+          "events": {
+            "type": "array", "maxItems": 6,
+            "items": {
+              "type": "object", "additionalProperties": false,
+              "required": ["code", "evidence", "delta"],
+              "properties": {
+                "code": { "enum": [
+                    "OPEN_Q", "AFFIRM", "REFLECT", "VALIDATE", "ASK_PERMISSION",
+                    "INFO_WITH_CONSENT", "CHECK_UNDERSTANDING", "ELICIT_DECISION_MAKERS",
+                    "ADDRESS_PRACTICAL", "RECOGNISE_REFUSAL", "SAFETY_NET", "FOUR_KEY_MESSAGES",
+                    "PRESSURE", "DISMISS_MYTH", "OVERPROMISE", "INFO_DUMP",
+                    "PRESUMPTIVE_OVERRIDE", "OUT_OF_SCOPE_ADVICE",
+                    "FACT_CONTRADICTION", "MEMORY_LAST_CALL_AGREED_OR_DEFERRED", "MEMORY_FELT_PRESSURED",
+                    "MEMORY_BROKEN_PROMISE"
+                  ] },
+                "evidence": { "type": "string", "maxLength": 80 },
+                "delta": { "type": "number" }
+              }
+            }
+          },
+          "fact_checks": {
+            "type": "array", "maxItems": 4,
+            "items": {
+              "type": "object", "additionalProperties": false,
+              "required": ["fact_id", "stance"],
+              "properties": {
+                "fact_id": { "type": "string", "pattern": "^F[0-9]{2}$" },
+                "stance": { "enum": ["consistent", "contradicts", "unrelated"] }
+              }
+            }
+          },
+          "promises": {
+            "type": "array", "maxItems": 3,
+            "items": {
+              "type": "object", "additionalProperties": false,
+              "required": ["text"],
+              "properties": {
+                "text": { "type": "string", "maxLength": 120 },
+                "due_hint": { "type": ["string", "null"], "maxLength": 40 }
+              }
+            }
+          }
+        }
+      } }
+    },
+    {
+      "title": "TrustChanged",
+      "description": "Trust is a simulation variable, not a grade. It can be fractional because repeated codes count half. delta is the net change after the per-turn cap and the 0-100 clamp. The first event of a call gives the starting trust; its reason_codes hold any MEMORY_* modifiers and are empty otherwise.",
+      "properties": { "type": { "const": "trust.changed" }, "data": {
+        "type": "object", "additionalProperties": false,
+        "required": ["trust", "stance", "delta", "reason_codes"],
+        "properties": {
+          "trust": { "type": "number", "minimum": 0, "maximum": 100 },
+          "stance": { "enum": ["closing", "guarded", "listening", "open", "ready"] },
+          "delta": { "type": "number" },
+          "reason_codes": {
+            "type": "array",
+            "items": { "enum": [
+                "OPEN_Q", "AFFIRM", "REFLECT", "VALIDATE", "ASK_PERMISSION",
+                "INFO_WITH_CONSENT", "CHECK_UNDERSTANDING", "ELICIT_DECISION_MAKERS",
+                "ADDRESS_PRACTICAL", "RECOGNISE_REFUSAL", "SAFETY_NET", "FOUR_KEY_MESSAGES",
+                "PRESSURE", "DISMISS_MYTH", "OVERPROMISE", "INFO_DUMP",
+                "PRESUMPTIVE_OVERRIDE", "OUT_OF_SCOPE_ADVICE",
+                "FACT_CONTRADICTION", "MEMORY_LAST_CALL_AGREED_OR_DEFERRED", "MEMORY_FELT_PRESSURED",
+                "MEMORY_BROKEN_PROMISE"
+              ] }
+          }
+        }
+      } }
+    },
+    {
+      "title": "TurnMeenaDelta",
+      "properties": { "type": { "const": "turn.meena.delta" }, "data": {
+        "type": "object", "additionalProperties": false,
+        "required": ["idx", "text_delta"],
+        "properties": {
+          "idx": { "type": "integer", "minimum": 0 },
+          "text_delta": { "type": "string" }
+        }
+      } }
+    },
+    {
+      "title": "TurnMeenaCompleted",
+      "properties": { "type": { "const": "turn.meena.completed" }, "data": {
+        "type": "object", "additionalProperties": false,
+        "required": ["idx", "text", "latency_ms", "interrupted", "filler_used"],
+        "properties": {
+          "idx": { "type": "integer", "minimum": 0 },
+          "text": { "type": "string" },
+          "latency_ms": { "type": "integer", "minimum": 0 },
+          "interrupted": { "type": "boolean" },
+          "filler_used": { "type": "boolean" }
+        }
+      } }
+    },
+    {
+      "title": "TurnInterrupted",
+      "properties": { "type": { "const": "turn.interrupted" }, "data": {
+        "type": "object", "additionalProperties": false,
+        "required": ["idx", "truncated_text", "duration_until_interrupt_ms"],
+        "properties": {
+          "idx": { "type": "integer", "minimum": 0 },
+          "truncated_text": { "type": "string" },
+          "duration_until_interrupt_ms": { "type": "integer", "minimum": 0 }
+        }
+      } }
+    },
+    {
+      "title": "SafetyFlag",
+      "properties": { "type": { "const": "safety.flag" }, "data": {
+        "type": "object", "additionalProperties": false,
+        "required": ["kind", "idx"],
+        "properties": {
+          "kind": { "enum": ["filter_trip", "oos_advice", "pause"] },
+          "idx": { "type": "integer", "minimum": 0 }
+        }
+      } }
+    },
+    {
+      "title": "CallCompleted",
+      "description": "report_url is a same-origin path, never an absolute URL.",
+      "properties": { "type": { "const": "call.completed" }, "data": {
+        "type": "object", "additionalProperties": false,
+        "required": ["outcome", "duration_s", "report_url"],
+        "properties": {
+          "outcome": { "enum": [
+              "AGREED_NEXT_STEP", "DEFERRED", "INFORMED_REFUSAL_RESPECTED",
+              "ENDED_BY_MEENA", "PAUSED", "TIMEOUT"
+            ] },
+          "duration_s": { "type": "integer", "minimum": 0 },
+          "report_url": { "type": "string", "pattern": "^/[A-Za-z0-9_.-][A-Za-z0-9_./-]*$" }
+        }
+      } }
+    },
+    {
+      "title": "FeedbackReady",
+      "description": "report_url is a same-origin path, never an absolute URL.",
+      "properties": { "type": { "const": "feedback.ready" }, "data": {
+        "type": "object", "additionalProperties": false,
+        "required": ["report_url"],
+        "properties": {
+          "report_url": { "type": "string", "pattern": "^/[A-Za-z0-9_.-][A-Za-z0-9_./-]*$" }
+        }
+      } }
+    },
+    {
+      "title": "UsageUpdate",
+      "description": "Admin only. Spend and cap for the current calendar month in UTC. The server sets status: warning from 80% of the cap, exhausted at 100%. The UI shows status as sent and never computes it.",
+      "properties": { "type": { "const": "usage.update" }, "data": {
+        "type": "object", "additionalProperties": false,
+        "required": ["spent_usd", "cap_usd", "period", "status"],
+        "properties": {
+          "spent_usd": { "type": "number", "minimum": 0 },
+          "cap_usd": { "type": "number", "minimum": 0 },
+          "period": { "const": "month" },
+          "status": { "enum": ["ok", "warning", "exhausted"] }
+        }
+      } }
+    }
+  ],
+  "$comment": "Each oneOf branch fixes the data shape for one type. Tagger event codes and fact, evidence and promise limits mirror turn-tags.schema.json; server/tests/test_contracts_models.py checks this file, that one and the pydantic models agree."
 }

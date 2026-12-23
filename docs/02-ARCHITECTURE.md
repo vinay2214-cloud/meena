@@ -191,7 +191,17 @@ See `.env.example` in the pack root. Never commit real values.
 
 ## 12. Key workflows (sequence summaries)
 
-**Browser call**: web `/` → `GET /api/voice/token` (rate-limit, kill-switch check) → `Device.connect({params:{scenario, lang}})` → Twilio → TwiML App → `POST /twiml` (signature ok) → `<Connect><ConversationRelay>` → `/ws/relay` → SSE drives the UI.
+**Browser call**: web `/` → `GET /api/voice/token` (rate-limit, kill-switch check) → `Device.connect({params:{scenario, lang}})` → Twilio → TwiML App → `POST /twiml` (signature ok; registers CallSid → identity) → `<Connect><ConversationRelay>` → `/ws/relay`. On `accept` the browser opens `/sse/calls/{CallSid}?key={stream_key}` → SSE drives the UI.
+
+**Linking a browser call to its event stream** (decided 23 Dec; built with the SSE bus in S2b).
+The stream id is the Twilio CallSid. Only the identity whose token started the call can open it.
+1. `GET /api/voice/token` also returns `stream_key = HMAC_SHA256(MEMORY_KEY, "sse:" + identity)`, as hex. It is stateless, and the browser keeps it in memory only.
+2. `POST /twiml` (signed) receives `CallSid` and `From=client:<identity>`. The server registers the CallSid with that owner identity in the SSE bus, before the relay starts.
+3. After the call's `accept` event, the browser reads the CallSid from `call.parameters`, which is empty before then. For outgoing calls the SDK spells the key `CallSID`. It then opens `GET /sse/calls/{CallSid}?key={stream_key}`.
+4. The server accepts only an id matching `^CA[0-9a-f]{32}$` that is registered and whose owner's `stream_key` equals `key`, compared in constant time. Anything else gets 404 `NOT_FOUND` with the same body, and no stream slot is taken.
+5. Events published before the browser connects, such as `call.started` and the disclosure state, are buffered per call and replayed on connect. The same happens on reconnect.
+6. The key is never logged. It sits in the URL because `EventSource` cannot send headers and CORS sends no credentials, so proxy logs may record it. If one leaks, it opens only that identity's call streams for as long as they are kept, and it cannot place a call. The Voice AccessToken is never put in a URL.
+7. The text twin uses its session id with the same rule (S8).
 
 **PSTN call**: dial number → `/twiml` → language `<Gather>` (3 s timeout, default English) → `<ConversationRelay>` → same pipeline. Caller key = HMAC(from number).
 
