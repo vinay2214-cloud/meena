@@ -110,19 +110,28 @@ export interface VoiceToken {
   token: string;
   identity: string;
   expires_at: string;
+  /**
+   * Opens the event streams of calls made with this token (docs/02 §12). Null until the server
+   * sends it (S2b). Kept in memory only: never logged, stored or shown in the address bar.
+   */
+  stream_key: string | null;
 }
 
 function parseVoiceToken(json: unknown): VoiceToken | null {
   if (typeof json !== "object" || json === null) return null;
-  const { token, identity, expires_at } = json as Record<string, unknown>;
-  return typeof token === "string" && typeof identity === "string" && typeof expires_at === "string"
-    ? { token, identity, expires_at }
-    : null;
+  const { token, identity, expires_at, stream_key } = json as Record<string, unknown>;
+  if (typeof token !== "string" || typeof identity !== "string" || typeof expires_at !== "string") {
+    return null;
+  }
+  if (stream_key !== undefined && (typeof stream_key !== "string" || !/^[0-9a-f]{16,128}$/.test(stream_key))) {
+    return null;
+  }
+  return { token, identity, expires_at, stream_key: stream_key ?? null };
 }
 
 /** GET /api/voice/token. Callers must not retry in a loop (rate-limited). */
-export function getVoiceToken(signal?: AbortSignal): Promise<VoiceToken> {
-  return apiFetch("/api/voice/token", { signal, parse: parseVoiceToken });
+export function getVoiceToken(signal?: AbortSignal, fetchImpl?: typeof fetch): Promise<VoiceToken> {
+  return apiFetch("/api/voice/token", { signal, parse: parseVoiceToken, fetchImpl });
 }
 
 /** DELETE /api/memory ("Forget me"). */

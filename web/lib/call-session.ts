@@ -83,6 +83,8 @@ export type CallAction =
   | { type: "fail"; message: string }
   /** The voice call was answered. */
   | { type: "accepted" }
+  /** The live event stream for an answered voice call: only its events are applied. */
+  | { type: "stream"; callId: string }
   /** The trainee ended the call locally (End button). */
   | { type: "hangup" }
   | { type: "reset" };
@@ -281,6 +283,9 @@ export function callSessionReducer(s: CallSessionState, action: CallAction): Cal
 
     case "accepted":
       return s.status === "connecting" ? { ...s, status: "in-call" } : s;
+
+    case "stream":
+      return s.status === "idle" || TERMINAL.has(s.status) ? s : { ...s, callId: action.callId };
 
     case "hangup":
       return s.status === "idle" || TERMINAL.has(s.status) ? s : { ...s, status: "ended" };

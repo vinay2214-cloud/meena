@@ -39,7 +39,8 @@ function useRemaining(status: CallStatus): number | null {
 const textLink = "font-medium text-primary underline underline-offset-4";
 
 export function JudgeConsole() {
-  const { state, start, reset, fail, hangup, markBusy, voiceConnecting, voiceAccepted } = useCallSession();
+  const { state, start, reset, fail, hangup, markBusy, voiceConnecting, voiceAccepted, follow } =
+    useCallSession();
   const voice = useRef<VoiceCallHandle | null>(null);
   const [levels, setLevels] = useState<{ input: number; output: number } | null>(null);
   const [scenario, setScenario] = useState(SCENARIOS[0].id);
@@ -76,6 +77,7 @@ export function JudgeConsole() {
     voice.current = startVoiceCall({
       params: { scenario, lang },
       onVolume: (input, output) => setLevels({ input, output }),
+      onStream: (callSid, key) => void follow(callSid, key),
       onState: (next, message) => {
         if (next === "connecting") voiceConnecting();
         else if (next === "in-call") voiceAccepted();
@@ -88,7 +90,7 @@ export function JudgeConsole() {
         }
       },
     });
-  }, [start, scenario, lang, voiceConnecting, voiceAccepted, markBusy, fail, hangup]);
+  }, [start, scenario, lang, voiceConnecting, voiceAccepted, follow, markBusy, fail, hangup]);
 
   const toggleMute = useCallback(() => {
     voice.current?.mute(!muted);
@@ -147,6 +149,11 @@ export function JudgeConsole() {
           {state.connection === "reconnecting" && (
             <span role="status" className="rounded-full bg-highlight/15 px-3 py-1 text-sm">
               Reconnecting…
+            </span>
+          )}
+          {state.connection === "closed" && active && (
+            <span role="status" className="rounded-full bg-muted px-3 py-1 text-center text-sm">
+              The live view is unavailable. Your call continues.
             </span>
           )}
           {MOCK_MODE && status === "idle" && (

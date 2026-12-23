@@ -18,7 +18,12 @@ export interface CallEventSource {
   close: () => void;
 }
 
-export type CallEventSourceFactory = (callId: string, handlers: CallEventHandlers) => CallEventSource;
+export type CallEventSourceFactory = (
+  callId: string,
+  handlers: CallEventHandlers,
+  /** stream_key from the voice token; required by the server for browser calls. */
+  key?: string,
+) => CallEventSource;
 
 // The server may send the type as the SSE `event:` field or as unnamed messages; accept both.
 const EVENT_NAMES: readonly string[] = ["message", ...SSE_EVENT_TYPES];
@@ -33,8 +38,10 @@ export function backoffDelay(attempt: number, random: () => number = Math.random
   return Math.round(ceiling * (0.5 + random() / 2));
 }
 
-export function callEventsUrl(callId: string): string {
-  return `${API_BASE}/sse/calls/${encodeURIComponent(callId)}`;
+/** /sse/calls/{CallSid}?key={stream_key}. EventSource can't send headers, so the key is a query param. */
+export function callEventsUrl(callId: string, key?: string): string {
+  const base = `${API_BASE}/sse/calls/${encodeURIComponent(callId)}`;
+  return key ? `${base}?key=${encodeURIComponent(key)}` : base;
 }
 
 /** The parts of EventSource we use; the browser's EventSource satisfies it. */
@@ -114,5 +121,5 @@ export function connectCallEvents(
   };
 }
 
-export const liveCallEventSource: CallEventSourceFactory = (callId, handlers) =>
-  connectCallEvents(callEventsUrl(callId), handlers);
+export const liveCallEventSource: CallEventSourceFactory = (callId, handlers, key) =>
+  connectCallEvents(callEventsUrl(callId, key), handlers);

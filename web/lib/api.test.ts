@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { ApiError, apiFetch } from "@/lib/api";
+import { ApiError, apiFetch, getVoiceToken } from "@/lib/api";
 
 const respond = (status: number, body?: unknown) =>
   vi.fn(async () =>
@@ -19,6 +19,27 @@ async function caught(p: Promise<unknown>): Promise<ApiError> {
   }
   throw new Error("expected an ApiError");
 }
+
+describe("getVoiceToken", () => {
+  const token = (body: unknown) => getVoiceToken(undefined, respond(200, body));
+  const base = { token: "t", identity: "browser-1", expires_at: "2026-12-23T10:10:00Z" };
+
+  it("keeps the stream_key, and allows it to be absent until the server sends it", async () => {
+    expect((await token({ ...base, stream_key: "ab".repeat(32) })).stream_key).toBe("ab".repeat(32));
+    expect((await token(base)).stream_key).toBeNull();
+  });
+
+  it("rejects a malformed stream_key", async () => {
+    expect((await caught(token({ ...base, stream_key: "../x?y" }))).code).toBe("BAD_RESPONSE");
+  });
+
+  it("maps BUDGET_EXHAUSTED and the old BUDGET_EXCEEDED to the resting state", async () => {
+    for (const code of ["BUDGET_EXHAUSTED", "BUDGET_EXCEEDED"]) {
+      const err = await caught(getVoiceToken(undefined, respond(503, { error: { code, message: "x" } })));
+      expect([err.code, err.isBusy]).toEqual([code, true]);
+    }
+  });
+});
 
 describe("apiFetch", () => {
   it("sends no cross-origin credentials and returns parsed JSON", async () => {

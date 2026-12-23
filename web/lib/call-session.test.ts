@@ -146,6 +146,16 @@ describe("callSessionReducer: lifecycle", () => {
     expect(run(events([ev("state.changed", { state: "disclosure" })]), inCall).status).toBe("disclosure");
   });
 
+  it("follows a stream only while a call is under way, and then ignores other calls", () => {
+    const inCall = run([{ type: "accepted" }], run([{ type: "connect", callId: null }]));
+    const following = run([{ type: "stream", callId: "c1" }], inCall);
+    expect(following.callId).toBe("c1");
+    const other = { ...ev("state.changed", { state: "listening" }), call_id: "c2" } as CallEvent;
+    expect(run(events([other]), following).status).toBe("in-call");
+    expect(run(events([ev("state.changed", { state: "listening" })]), following).status).toBe("listening");
+    expect(run([{ type: "stream", callId: "c1" }]).callId).toBeNull();
+  });
+
   it("resets to idle", () => {
     expect(run([{ type: "reset" }], connected())).toBe(initialCallSession);
   });

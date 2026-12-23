@@ -78,6 +78,30 @@ export function useCallSession({ sourceFactory }: UseCallSessionOptions = {}) {
   /** The voice call was answered. */
   const voiceAccepted = useCallback(() => dispatch({ type: "accepted" }), []);
 
+  /**
+   * Follows an answered voice call's events. A stream that gives up leaves the call running:
+   * the line is still open, only the live view is missing.
+   */
+  const follow = useCallback(
+    async (callId: string, key: string) => {
+      source.current?.close();
+      source.current = null;
+      const mine = generation.current;
+      dispatch({ type: "stream", callId });
+      const factory = sourceFactory ?? (await defaultFactory());
+      if (mine !== generation.current) return;
+      source.current = factory(
+        callId,
+        {
+          onEvent: (event) => dispatch({ type: "event", event }),
+          onStatus: (status) => dispatch({ type: "connection", status }),
+        },
+        key,
+      );
+    },
+    [sourceFactory],
+  );
+
   /** Ends the call from this side and stops listening for events. */
   const hangup = useCallback(() => {
     stop();
@@ -90,5 +114,5 @@ export function useCallSession({ sourceFactory }: UseCallSessionOptions = {}) {
   }, [state.status, stop]);
   useEffect(() => stop, [stop]);
 
-  return { state, start, stop, reset, markBusy, fail, hangup, voiceConnecting, voiceAccepted };
+  return { state, start, stop, reset, markBusy, fail, hangup, voiceConnecting, voiceAccepted, follow };
 }

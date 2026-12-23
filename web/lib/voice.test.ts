@@ -1,13 +1,24 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api";
-import { startVoiceCall, voiceErrorMessage, type CallLike, type DeviceLike, type VoiceState } from "@/lib/voice";
+import {
+  callSidOf,
+  startVoiceCall,
+  voiceErrorMessage,
+  type CallLike,
+  type DeviceLike,
+  type VoiceState,
+} from "@/lib/voice";
+
+const SID = "CA0123456789abcdef0123456789abcdef";
+const KEY = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
 
 type Handler = (...args: unknown[]) => void;
 
 function fakeCall() {
   const handlers: Record<string, Handler[]> = {};
   const call = {
+    parameters: {} as Record<string, string>,
     on: vi.fn((e: string, fn: Handler) => (handlers[e] ??= []).push(fn)),
     disconnect: vi.fn(),
     mute: vi.fn(),
@@ -16,7 +27,10 @@ function fakeCall() {
   return call;
 }
 
-function setup({ token = Promise.resolve({ token: "secret.jwt", identity: "i", expires_at: "x" }) } = {}) {
+type Tok = { token: string; identity: string; expires_at: string; stream_key: string | null };
+function setup({
+  token = Promise.resolve<Tok>({ token: "secret.jwt", identity: "i", expires_at: "x", stream_key: KEY }),
+}: { token?: Promise<Tok> } = {}) {
   const call = fakeCall();
   const device = {
     on: vi.fn(),
@@ -26,14 +40,16 @@ function setup({ token = Promise.resolve({ token: "secret.jwt", identity: "i", e
   const createDevice = vi.fn(async () => device as unknown as DeviceLike);
   const states: [VoiceState, string | undefined][] = [];
   const onVolume = vi.fn();
+  const onStream = vi.fn();
   const handle = startVoiceCall({
+    onStream,
     params: { scenario: "S1", lang: "en-IN" },
     onState: (s, m) => states.push([s, m]),
     onVolume,
     getToken: () => token,
     createDevice,
   });
-  return { call, device, createDevice, states, onVolume, handle };
+  return { call, device, createDevice, states, onVolume, onStream, handle };
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -82,24 +98,59 @@ describe("startVoiceCall", () => {
   });
 
   it("hanging up before the token arrives never creates a Device", async () => {
-    let resolve!: (v: { token: string; identity: string; expires_at: string }) => void;
+    let resolve!: (v: Tok) => void;
     const { handle, createDevice, states } = setup({ token: new Promise((r) => (resolve = r)) });
     handle.hangup();
-    resolve({ token: "late", identity: "i", expires_at: "x" });
+    resolve({ token: "late", identity: "i", expires_at: "x", stream_key: null });
     await tick();
     expect(createDevice).not.toHaveBeenCalled();
     expect(states.map(([s]) => s)).toEqual(["connecting", "ended"]);
   });
 
-  it("never logs the token", async () => {
+  it("after accept, opens the stream with the CallSID (outgoing spelling) and the stream_key", async () => {
+    const { call, onStream } = setup();
+    await tick();
+    call.parameters = { CallSID: SID };
+    call.emit("accept");
+    expect(onStream).toHaveBeenCalledWith(SID, KEY);
+  });
+
+  it("does not open a stream without a valid CallSid or a stream_key", async () => {
+    const bad = setup();
+    await tick();
+    bad.call.parameters = { CallSID: "CA-not-a-sid" };
+    bad.call.emit("accept");
+    expect(bad.onStream).not.toHaveBeenCalled();
+
+    const noKey = setup({ token: Promise.resolve({ token: "t", identity: "i", expires_at: "x", stream_key: null }) });
+    await tick();
+    noKey.call.parameters = { CallSID: SID };
+    noKey.call.emit("accept");
+    expect(noKey.states.at(-1)?.[0]).toBe("in-call");
+    expect(noKey.onStream).not.toHaveBeenCalled();
+  });
+
+  it("never logs the token or the stream key", async () => {
     const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m));
     const { call } = setup();
     await tick();
+    call.parameters = { CallSID: SID };
+    call.emit("accept");
     call.emit("error", new Error("boom"));
     for (const s of spies) {
       expect(JSON.stringify(s.mock.calls)).not.toContain("secret.jwt");
+      expect(JSON.stringify(s.mock.calls)).not.toContain(KEY);
       s.mockRestore();
     }
+  });
+});
+
+describe("callSidOf", () => {
+  it("reads CallSID, falls back to CallSid, and rejects anything else", () => {
+    expect(callSidOf({ parameters: { CallSID: SID } })).toBe(SID);
+    expect(callSidOf({ parameters: { CallSid: SID } })).toBe(SID);
+    expect(callSidOf({ parameters: {} })).toBeNull();
+    expect(callSidOf({ parameters: { CallSID: SID.toUpperCase() } })).toBeNull();
   });
 });
 
