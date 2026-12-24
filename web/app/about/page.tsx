@@ -65,8 +65,8 @@ export default function AboutPage() {
         </h2>
         <ol className="mt-4 list-decimal space-y-2 pl-5">
           <li>
-            On <Link href="/" className={link}>Practice</Link>, tick the consent box and press{" "}
-            <strong>Call Meena</strong>.
+            On <Link href="/" className={link}>Practice</Link>, tick the consent box, press{" "}
+            <strong>Call Meena</strong>, then <strong>Start call</strong>.
           </li>
           <li>
             Ask what worries her, then talk over her mid-sentence. Watch the ✂ marker, the event
@@ -160,8 +160,9 @@ export default function AboutPage() {
             about you at any time.
             <Planned />
           </li>
+          <li>Each internet connection can start only a few calls per hour.</li>
           <li>
-            Calls are limited each day to keep costs down.
+            A monthly budget caps the total cost; when it runs out, new calls wait until next month.
             <Planned />
           </li>
         </ul>
