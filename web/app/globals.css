@@ -143,6 +143,16 @@
   }
 }
 
+/* Phones: keep keyboard focus clear of the call controls pinned to the bottom (WCAG 2.4.11). */
+@media (width < 40rem) {
+  html:has([data-pinned-controls]) {
+    scroll-padding-bottom: 6rem;
+  }
+  body:has([data-pinned-controls]) {
+    padding-bottom: 5rem;
+  }
+}
+
 /* Reduced motion: no movement anywhere. The orb (T3) swaps to a static gradient. */
 @media (prefers-reduced-motion: reduce) {
   *,

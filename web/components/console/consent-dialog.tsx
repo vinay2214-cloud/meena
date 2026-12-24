@@ -2,6 +2,7 @@
 
 import { Mic } from "lucide-react";
 import Link from "next/link";
+import { useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -42,6 +43,8 @@ const MIC_HELP: Partial<Record<MicStatus, string>> = {
 
 export function ConsentDialog({ open, onOpenChange, languages, lang, onLang, onStart }: ConsentDialogProps) {
   const mic = useMicLevel();
+  // Opened from a plain button, not a DialogTrigger, so return focus to it ourselves on close.
+  const opener = useRef<HTMLElement | null>(null);
   const blocked = mic.status === "denied" || mic.status === "unavailable";
 
   const change = (next: boolean) => {
@@ -51,7 +54,19 @@ export function ConsentDialog({ open, onOpenChange, languages, lang, onLang, onS
 
   return (
     <Dialog open={open} onOpenChange={change}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        className="sm:max-w-md"
+        onOpenAutoFocus={() => {
+          opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        }}
+        onCloseAutoFocus={(e) => {
+          // After Start call the opener is gone; the console moves focus to the call state.
+          if (opener.current?.isConnected) {
+            e.preventDefault();
+            opener.current.focus();
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Before you call Meena</DialogTitle>
           <DialogDescription>

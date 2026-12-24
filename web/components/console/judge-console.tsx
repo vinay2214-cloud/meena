@@ -110,8 +110,6 @@ export function JudgeConsole() {
     <div
       className={cn(
         "mx-auto grid w-full max-w-7xl flex-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:py-10",
-        // Room for the controls pinned to the bottom on phones.
-        active && "pb-24 sm:pb-6",
       )}
     >
       <section
@@ -190,7 +188,10 @@ export function JudgeConsole() {
           <>
             <div className="hidden justify-center sm:flex">{controls}</div>
             {/* Mobile: thumb-reach controls pinned to the bottom (UI spec §4.2). */}
-            <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 p-3 backdrop-blur sm:hidden">
+            <div
+              data-pinned-controls
+              className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 p-3 backdrop-blur sm:hidden"
+            >
               {controls}
             </div>
           </>
