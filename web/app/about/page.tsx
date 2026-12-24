@@ -89,6 +89,11 @@ export default function AboutPage() {
           <ArchitectureDiagram />
           <figcaption className="text-sm">One call, from your voice to this screen.</figcaption>
         </figure>
+        {/* Update when the conversation engine (tagger, state engine, persona, memory) is live. */}
+        <p className="text-sm">
+          Right now the live server only relays calls. The conversation engine shown here is being
+          built.
+        </p>
       </Section>
 
       <Section id="twilio" title="Twilio products used">

@@ -5,6 +5,7 @@ import { useEffect } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { Controls } from "@/lib/call-labels";
+import { FEATURES_LIVE } from "@/lib/launch";
 import { cn } from "@/lib/utils";
 
 export type ShortcutAction = "mute" | "pause" | "end";
@@ -31,7 +32,7 @@ export interface CallControlsProps {
   controls: Controls;
   muted: boolean;
   onMute: () => void;
-  /** Omit while pausing is unavailable (no server yet): the button shows but is disabled. */
+  /** Omit while pausing is unavailable; the button is then not shown at all. */
   onPause?: () => void;
   onEnd: () => void;
   className?: string;
@@ -46,11 +47,14 @@ function Kbd({ children }: { children: React.ReactNode }) {
 }
 
 export function CallControls({ controls, muted, onMute, onPause, onEnd, className }: CallControlsProps) {
+  // Pause stays hidden until the pause mechanism exists (S10) and FEATURES_LIVE is on (#32).
+  const canPause = FEATURES_LIVE && onPause !== undefined;
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const action = shortcutAction(e);
       if (!action || !controls[action]) return;
-      if (action === "pause" && !onPause) return;
+      if (action === "pause" && !canPause) return;
       e.preventDefault();
       if (action === "mute") onMute();
       else if (action === "pause") onPause?.();
@@ -58,7 +62,7 @@ export function CallControls({ controls, muted, onMute, onPause, onEnd, classNam
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [controls, onMute, onPause, onEnd]);
+  }, [controls, canPause, onMute, onPause, onEnd]);
 
   return (
     <div role="group" aria-label="Call controls" className={cn("flex flex-wrap gap-2", className)}>
@@ -74,17 +78,18 @@ export function CallControls({ controls, muted, onMute, onPause, onEnd, classNam
         {muted ? <MicOff aria-hidden="true" /> : <Mic aria-hidden="true" />}
         {muted ? "Unmute" : "Mute"} <Kbd>M</Kbd>
       </Button>
-      <Button
-        variant="outline"
-        size="lg"
-        className="h-11 flex-1 sm:flex-none"
-        aria-keyshortcuts="P"
-        disabled={!controls.pause || !onPause}
-        title={onPause ? undefined : "Pause works on a live call."}
-        onClick={onPause}
-      >
-        <Pause aria-hidden="true" /> Pause <Kbd>P</Kbd>
-      </Button>
+      {canPause && (
+        <Button
+          variant="outline"
+          size="lg"
+          className="h-11 flex-1 sm:flex-none"
+          aria-keyshortcuts="P"
+          disabled={!controls.pause}
+          onClick={onPause}
+        >
+          <Pause aria-hidden="true" /> Pause <Kbd>P</Kbd>
+        </Button>
+      )}
       <Button
         variant="destructive"
         size="lg"
