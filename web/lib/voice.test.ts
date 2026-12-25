@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { ApiError } from "@/lib/api";
+import { ApiError, type VoiceToken } from "@/lib/api";
 import {
   callSidOf,
   startVoiceCall,
@@ -46,7 +46,7 @@ function setup({
     params: { scenario: "S1", lang: "en-IN" },
     onState: (s, m) => states.push([s, m]),
     onVolume,
-    getToken: () => token,
+    getToken: () => token as Promise<VoiceToken>,
     createDevice,
   });
   return { call, device, createDevice, states, onVolume, onStream, handle };

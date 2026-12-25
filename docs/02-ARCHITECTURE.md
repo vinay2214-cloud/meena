@@ -161,6 +161,11 @@ Adapters: **SQLite** (default, always built) and **Twilio Conversation Memory/Or
   - A call in progress finishes its current reply, then ends at the next turn with `end` reason `budget`. `/connect-action` speaks `time_close`.
 - **Order of checks:** kill switch, then budget, then per-IP limit. The 240 s call limit, the per-IP token limit and `KILL_SWITCH` are unchanged.
 - **Fail closed:** if the month's spend cannot be read, refuse new calls as if the budget were exhausted.
+- **Admin status (S11):** the admin page polls `GET /api/admin/status` every 30 s.
+  - It sends `Authorization: Bearer <ADMIN_TOKEN>`, which the server compares with `hmac.compare_digest`.
+  - A missing or wrong token gets the same 404 as an unknown route, so the route's existence is not revealed.
+  - It returns `{spent_usd, cap_usd, period: "month", status}`, the same shape as the `usage.update` data.
+  - S11 adds `Authorization` to the CORS allowed headers. The route stays `GET` only.
 
 Reason: a public outbound-call endpoint on a Twilio demo cost one team $971.50 in about four hours (Twilio's own case study). Never repeat that pattern.
 
@@ -173,7 +178,7 @@ See `05-API-AND-DATA-CONTRACTS.md` §4 for DDL. Tables: `callers`, `calls`, `tur
 - Environments: `local` (ngrok), `prod` (stable HTTPS/WSS domain). Twilio number and TwiML App point to prod before 15 Jan.
 - Keep the **server running with min 1 instance** through 16 Feb. Keep the repo's `docker-compose.yml` working for a fresh-clone run.
 - Backups: nightly copy of `meena.db` to storage (optional); not required for judging.
-- Observability: structured JSON logs without transcripts; `/healthz`, `/readyz` (checks DB, LLM key, Twilio creds); admin page shows p50/p95, error counts, spend.
+- Observability: structured JSON logs without transcripts. The app redacts `key=` from every log line, but Cloud Run's own request logs record full URLs, so S12 adds a Cloud Logging exclusion for `/sse/calls/` request logs. `/healthz`, `/readyz` (checks DB, LLM key, Twilio creds); admin page shows p50/p95, error counts, spend.
 
 ## 10. Directory layout (target repo)
 

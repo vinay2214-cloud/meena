@@ -2,7 +2,15 @@
 
 import json
 import logging
+import re
 from datetime import UTC, datetime
+
+# The SSE stream key travels in the query string (EventSource cannot send headers).
+_KEY_PARAM = re.compile(r"([?&]key=)[^&\s\"\\]*")
+
+
+def redact(text: str) -> str:
+    return _KEY_PARAM.sub(r"\1[redacted]", text)
 
 
 class JsonFormatter(logging.Formatter):
@@ -17,7 +25,8 @@ class JsonFormatter(logging.Formatter):
         if record.exc_info and record.exc_info[0]:
             # Type only: exception text can quote the caller's words.
             line["error"] = record.exc_info[0].__name__
-        return json.dumps(line)
+        # Applied to the whole line, so access-log paths and any field are covered.
+        return redact(json.dumps(line))
 
 
 def configure_logging() -> None:
