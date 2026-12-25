@@ -1,5 +1,9 @@
 """FastAPI application factory. Run with: uvicorn app.main:create_app --factory"""
 
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -7,6 +11,7 @@ from fastapi.responses import JSONResponse
 from app.api import sse, voice_token
 from app.api.sse import ConnectionSlots
 from app.content import load_fixed_lines
+from app.infra.db import migrate
 from app.infra.errors import error_response
 from app.infra.limits import SlidingWindowLimiter
 from app.infra.logging import configure_logging
@@ -23,9 +28,16 @@ async def healthz() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # Before serving: a failed migration stops startup.
+    await asyncio.to_thread(migrate, app.state.settings.database_path)
+    yield
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     configure_logging()
-    app = FastAPI(title="Meena", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Meena", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.settings = settings or Settings.from_env()
     app.state.lines = load_fixed_lines()
     app.state.sse_slots = ConnectionSlots(app.state.settings.sse_max_connections)

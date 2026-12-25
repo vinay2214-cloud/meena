@@ -32,6 +32,8 @@ class Settings(BaseModel):
     monthly_budget_usd: float = Field(default=10, gt=0)
     # Browser origins allowed to read responses (CORS). Comma-separated in the environment.
     web_origins: tuple[str, ...] = ("http://localhost:3000",)
+    # SQLite file; migrated at startup. ":memory:" keeps nothing (tests).
+    database_path: str = Field(default="./meena.db", min_length=1)
 
     @field_validator("public_host")
     @classmethod
