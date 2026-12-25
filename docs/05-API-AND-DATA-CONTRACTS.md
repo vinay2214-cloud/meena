@@ -19,7 +19,7 @@
 | `POST /api/text/session` | rate-limit | Create text-twin session |
 | `WS /ws/text/{session}` | rate-limit | Text twin chat (same pipeline) |
 | `WS /ws/relay` | Twilio signature on handshake | ConversationRelay endpoint |
-| `GET /api/admin/status` | `ADMIN_TOKEN` | Budget, calls, health, latency |
+| `GET /api/admin/status` | `Authorization: Bearer <ADMIN_TOKEN>`; missing or wrong token is the same 404 as an unknown route | `{spent_usd, cap_usd, period: "month", status: "ok"\|"warning"\|"exhausted"}`, the `usage.update` data; polled every 30 s (S11) |
 | `POST /api/admin/kill` | `ADMIN_TOKEN` | `{on: bool}` |
 | `GET /healthz`, `GET /readyz` | public | Liveness/readiness |
 

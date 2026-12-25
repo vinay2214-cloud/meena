@@ -11,11 +11,13 @@ from fastapi.responses import JSONResponse
 from app.api import sse, voice_token
 from app.api.sse import ConnectionSlots
 from app.content import load_fixed_lines
+from app.infra.budget import NoBudget
 from app.infra.db import migrate
 from app.infra.errors import error_response
 from app.infra.limits import SlidingWindowLimiter
 from app.infra.logging import configure_logging
 from app.infra.settings import Settings
+from app.infra.sse_bus import EventBus
 from app.infra.twilio_signature import InvalidSignatureError
 from app.relay import routes, ws_relay
 
@@ -40,6 +42,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Meena", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.settings = settings or Settings.from_env()
     app.state.lines = load_fixed_lines()
+    app.state.event_bus = EventBus()
+    app.state.budget = NoBudget()
     app.state.sse_slots = ConnectionSlots(app.state.settings.sse_max_connections)
     app.state.token_limiter = SlidingWindowLimiter(
         limit=app.state.settings.rate_limit_browser_calls_per_ip_hour, window_seconds=3600

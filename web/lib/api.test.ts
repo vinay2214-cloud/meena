@@ -22,15 +22,27 @@ async function caught(p: Promise<unknown>): Promise<ApiError> {
 
 describe("getVoiceToken", () => {
   const token = (body: unknown) => getVoiceToken(undefined, respond(200, body));
-  const base = { token: "t", identity: "browser-1", expires_at: "2026-12-23T10:10:00Z" };
+  const base = {
+    token: "t",
+    identity: "browser-1",
+    expires_at: "2026-12-23T10:10:00Z",
+    stream_key: "ab".repeat(32),
+  };
 
-  it("keeps the stream_key, and allows it to be absent until the server sends it", async () => {
-    expect((await token({ ...base, stream_key: "ab".repeat(32) })).stream_key).toBe("ab".repeat(32));
-    expect((await token(base)).stream_key).toBeUndefined();
+  it("keeps the stream_key and rejects a body without it", async () => {
+    expect((await token(base)).stream_key).toBe("ab".repeat(32));
+    const withoutKey: Partial<typeof base> = { ...base };
+    delete withoutKey.stream_key;
+    expect((await caught(token(withoutKey))).code).toBe("BAD_RESPONSE");
   });
 
-  it("accepts what the server returns today (isoformat with +00:00)", async () => {
-    const today = { token: "a.b.c", identity: "trainee_0123456789abcdef", expires_at: "2026-12-23T10:10:00+00:00" };
+  it("accepts what the server returns today (Z suffix and a stream_key)", async () => {
+    const today = {
+      token: "a.b.c",
+      identity: "trainee_0123456789abcdef",
+      expires_at: "2026-12-23T10:10:00Z",
+      stream_key: "0123456789abcdef".repeat(4),
+    };
     expect(await token(today)).toEqual(today);
   });
 

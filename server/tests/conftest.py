@@ -17,7 +17,10 @@ ENV = {
     "TWILIO_API_KEY_SID": "SK" + "1" * 32,
     "TWILIO_API_KEY_SECRET": "test-api-key-secret-of-32-chars!",
     "TWILIO_TWIML_APP_SID": "AP" + "2" * 32,
+    "MEMORY_KEY": "test-memory-key-of-at-least-32-chars",
 }
+CALL_SID = "CA" + "3" * 32
+IDENTITY = "trainee_" + "4" * 16
 
 Sign = Callable[..., dict[str, str]]
 

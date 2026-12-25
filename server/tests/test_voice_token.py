@@ -9,10 +9,13 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from app.content import load_fixed_lines
+from app.contracts_models import VoiceTokenResponse
 from app.infra.limits import SlidingWindowLimiter
 from app.infra.settings import Settings
+from app.infra.stream_keys import stream_key
 from app.main import create_app
 from tests.conftest import ENV
+from tests.test_contracts_models import CONTRACTS, _plain
 
 PATH = "/api/voice/token"
 
@@ -95,3 +98,60 @@ def test_limiter_refuses_new_ips_when_full_and_frees_idle_ones() -> None:
     assert not limiter.allow("c")  # full: fail closed
     clock.now += 60
     assert limiter.allow("c")  # a and b are idle now and are forgotten
+
+
+class Exhausted:
+    def exhausted(self) -> bool:
+        return True
+
+
+VOICE_TOKEN = json.loads((CONTRACTS / "voice-token.schema.json").read_text())
+
+
+def _no_docs(node: Any) -> Any:
+    if isinstance(node, dict):
+        skip = {"description", "$schema", "$id", "$comment", "title"}
+        return {k: _no_docs(v) for k, v in node.items() if k not in skip or k == "properties"}
+    return node
+
+
+def test_model_matches_the_voice_token_contract() -> None:
+    model = _plain(VoiceTokenResponse.model_json_schema(), {})
+    assert _no_docs(model) == _no_docs(VOICE_TOKEN)
+    assert "stream_key" in VOICE_TOKEN["required"]
+
+
+def test_real_response_body_matches_the_contract(client: TestClient) -> None:
+    body = client.get(PATH).json()
+    assert set(body) == set(VOICE_TOKEN["properties"]) == set(VOICE_TOKEN["required"])
+    VoiceTokenResponse.model_validate_json(json.dumps(body))  # strict, extra fields forbidden
+    assert body["stream_key"] == stream_key(Settings.from_env(ENV).memory_key, body["identity"])
+
+
+def test_exhausted_budget_refuses_tokens(settings: Settings) -> None:
+    app = create_app(settings)
+    app.state.budget = Exhausted()
+    with TestClient(app) as client:
+        response = client.get(PATH)
+    assert response.status_code == 503
+    assert response.json()["error"] == {
+        "code": "BUDGET_EXHAUSTED",
+        "message": load_fixed_lines().demo_busy,
+    }
+
+
+def test_kill_switch_is_checked_before_budget(settings: Settings) -> None:
+    app = create_app(settings.model_copy(update={"kill_switch": True}))
+    app.state.budget = Exhausted()
+    with TestClient(app) as client:
+        assert client.get(PATH).json()["error"]["code"] == "KILL_SWITCH"
+
+
+def test_budget_is_checked_before_the_ip_limit(settings: Settings) -> None:
+    app = create_app(settings.model_copy(update={"rate_limit_browser_calls_per_ip_hour": 1}))
+    app.state.budget = Exhausted()
+    with TestClient(app) as client:
+        codes = [client.get(PATH).json()["error"]["code"] for _ in range(3)]
+        assert codes == ["BUDGET_EXHAUSTED"] * 3  # never RATE_LIMITED
+        app.state.budget = type("Fine", (), {"exhausted": lambda self: False})()
+        assert client.get(PATH).status_code == 200  # refused requests used no allowance
