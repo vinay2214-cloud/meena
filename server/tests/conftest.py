@@ -10,6 +10,7 @@ from app.main import create_app
 HOST = "meena.example.test"
 TOKEN = "test-auth-token"
 ENV = {
+    "DATABASE_PATH": ":memory:",
     "TWILIO_AUTH_TOKEN": TOKEN,
     "PUBLIC_HOST": HOST,
     "TWILIO_ACCOUNT_SID": "AC" + "0" * 32,

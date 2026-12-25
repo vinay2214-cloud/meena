@@ -80,12 +80,14 @@ All events: `{ "v":1, "call_id": "...", "ts": "ISO-8601", "type": "...", "data":
 
 ## 4. SQLite DDL (Python creates via migrations; WAL mode)
 
+Applied from `server/app/infra/migrations/` at startup and recorded in `schema_migrations`. Change the schema only by adding a new numbered file.
+
 ```sql
 CREATE TABLE callers   (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, last_seen TEXT);
 CREATE TABLE calls     (id TEXT PRIMARY KEY, call_sid TEXT, caller_id TEXT NOT NULL REFERENCES callers(id),
                         scenario_id TEXT NOT NULL, lang TEXT NOT NULL, channel TEXT NOT NULL, -- pstn|browser|text
                         call_number INTEGER NOT NULL, started_at TEXT NOT NULL, ended_at TEXT,
-                        outcome TEXT, trust_start INTEGER, trust_end INTEGER, duration_s INTEGER);
+                        outcome TEXT, trust_start REAL, trust_end REAL, duration_s INTEGER);  -- trust can be fractional
 CREATE TABLE turns     (id INTEGER PRIMARY KEY, call_id TEXT NOT NULL REFERENCES calls(id), idx INTEGER NOT NULL,
                         role TEXT NOT NULL, text TEXT NOT NULL, lang TEXT, latency_ms INTEGER,
                         interrupted INTEGER DEFAULT 0, filler_used INTEGER DEFAULT 0, created_at TEXT NOT NULL);
