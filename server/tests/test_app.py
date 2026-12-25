@@ -5,7 +5,11 @@ from pydantic import ValidationError
 from app.infra.settings import Settings
 from tests.conftest import ENV as BASE_ENV
 
-ENV = BASE_ENV | {"TWILIO_AUTH_TOKEN": "super-secret", "TWILIO_API_KEY_SECRET": "super-secret"}
+ENV = BASE_ENV | {
+    "TWILIO_AUTH_TOKEN": "super-secret",
+    "TWILIO_API_KEY_SECRET": "super-secret",
+    "MEMORY_KEY": "super-secret" * 3,
+}
 
 
 def test_healthz(client: TestClient) -> None:
@@ -27,6 +31,9 @@ def test_healthz(client: TestClient) -> None:
         {"MONTHLY_BUDGET_USD": "0"},
         {"MONTHLY_BUDGET_USD": "ten"},
         {"TWILIO_API_KEY_SECRET": ""},
+        {"MEMORY_KEY": ""},
+        {"MEMORY_KEY": "super-secret"},
+        {"MEMORY_KEY": "generate_a_long_random_string"},
         {"WEB_ORIGINS": "*"},
         {"WEB_ORIGINS": "http://localhost:3000,https://*.example.test"},
         {"WEB_ORIGINS": "https://meena.example.test/"},

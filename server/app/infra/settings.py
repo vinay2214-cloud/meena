@@ -22,6 +22,8 @@ class Settings(BaseModel):
     twilio_api_key_secret: SecretStr = Field(min_length=1)
     twilio_twiml_app_sid: str = Field(pattern=r"^AP[0-9a-f]{32}$")
     public_host: str
+    # HMAC key for stream keys and caller hashing. The .env.example placeholder is too short.
+    memory_key: SecretStr = Field(min_length=32)
     kill_switch: bool = False
     max_call_seconds: float = Field(default=240, gt=0)
     relay_idle_seconds: float = Field(default=20, gt=0)

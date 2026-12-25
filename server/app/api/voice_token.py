@@ -15,10 +15,13 @@ from twilio.jwt.access_token import AccessToken
 from twilio.jwt.access_token.grants import VoiceGrant
 
 from app.content import FixedLines
+from app.contracts_models import VoiceTokenResponse
+from app.infra.budget import Budget
 from app.infra.errors import error_response
 from app.infra.limits import SlidingWindowLimiter
 from app.infra.logging import log_event
 from app.infra.settings import Settings
+from app.infra.stream_keys import stream_key
 
 TOKEN_TTL_SECONDS = 600
 
@@ -49,9 +52,14 @@ def mint_voice_token(settings: Settings, identity: str, now: int) -> str:
 @router.get("/api/voice/token")
 async def voice_token(request: Request) -> Response:
     settings: Settings = request.app.state.settings
+    lines: FixedLines = request.app.state.lines
+    budget: Budget = request.app.state.budget
+    # Order: kill switch, budget, per-IP limit. A refused request uses no IP allowance.
     if settings.kill_switch:
-        lines: FixedLines = request.app.state.lines
         return error_response("KILL_SWITCH", lines.demo_busy, 503)
+    if budget.exhausted():
+        log_event(logger, "voice_token.budget_exhausted", level=logging.WARNING)
+        return error_response("BUDGET_EXHAUSTED", lines.demo_busy, 503)
     limiter: SlidingWindowLimiter = request.app.state.token_limiter
     # With a proxy in front, uvicorn sets request.client from X-Forwarded-For
     # only for addresses in FORWARDED_ALLOW_IPS.
@@ -61,10 +69,11 @@ async def voice_token(request: Request) -> Response:
         return error_response("RATE_LIMITED", "Too many calls from here. Try again later.", 429)
     now = int(time.time())
     identity = new_identity()
-    body = {
-        "token": mint_voice_token(settings, identity, now),
-        "identity": identity,
-        "expires_at": datetime.fromtimestamp(now + TOKEN_TTL_SECONDS, UTC).isoformat(),
-    }
-    log_event(logger, "voice_token.minted", identity=identity)
-    return JSONResponse(body, headers={"Cache-Control": "no-store"})
+    body = VoiceTokenResponse(
+        token=mint_voice_token(settings, identity, now),
+        identity=identity,
+        expires_at=datetime.fromtimestamp(now + TOKEN_TTL_SECONDS, UTC),
+        stream_key=stream_key(settings.memory_key, identity),
+    )
+    log_event(logger, "voice_token.minted", identity=identity)  # never the token or key
+    return JSONResponse(body.model_dump(mode="json"), headers={"Cache-Control": "no-store"})

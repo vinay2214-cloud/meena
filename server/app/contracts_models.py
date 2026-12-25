@@ -185,3 +185,12 @@ SseEvent = Annotated[
     Field(discriminator="type"),
 ]
 SSE_EVENT: TypeAdapter[SseEvent] = TypeAdapter(SseEvent)
+
+
+class VoiceTokenResponse(_Contract):
+    """200 body of GET /api/voice/token; contracts/voice-token.schema.json."""
+
+    token: str = Field(min_length=1)
+    identity: str = Field(min_length=1)
+    expires_at: AwareDatetime
+    stream_key: str = Field(pattern=r"^[0-9a-f]{64}$")
