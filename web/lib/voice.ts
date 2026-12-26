@@ -101,7 +101,6 @@ export function startVoiceCall({
   onState("connecting");
   void (async () => {
     try {
-      // stream_key is optional until the server sends it (S2b).
       const { token, stream_key: streamKey } = await getToken(abort.signal);
       if (done) return;
       device = await createDevice(token);
@@ -114,7 +113,7 @@ export function startVoiceCall({
         if (done) return;
         onState("in-call");
         const sid = callSidOf(c);
-        if (sid && streamKey && onStream) onStream(sid, streamKey);
+        if (sid && onStream) onStream(sid, streamKey);
       });
       c.on("disconnect", () => finish("ended"));
       c.on("cancel", () => finish("ended"));

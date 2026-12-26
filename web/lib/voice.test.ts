@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { ApiError, type VoiceToken } from "@/lib/api";
+import { ApiError, getVoiceToken, type VoiceToken } from "@/lib/api";
 import {
   callSidOf,
   startVoiceCall,
@@ -27,10 +27,10 @@ function fakeCall() {
   return call;
 }
 
-type Tok = { token: string; identity: string; expires_at: string; stream_key?: string };
 function setup({
-  token = Promise.resolve<Tok>({ token: "secret.jwt", identity: "i", expires_at: "x", stream_key: KEY }),
-}: { token?: Promise<Tok> } = {}) {
+  token = Promise.resolve<VoiceToken>({ token: "secret.jwt", identity: "i", expires_at: "x", stream_key: KEY }),
+  getToken = () => token,
+}: { token?: Promise<VoiceToken>; getToken?: (signal?: AbortSignal) => Promise<VoiceToken> } = {}) {
   const call = fakeCall();
   const device = {
     on: vi.fn(),
@@ -46,7 +46,7 @@ function setup({
     params: { scenario: "S1", lang: "en-IN" },
     onState: (s, m) => states.push([s, m]),
     onVolume,
-    getToken: () => token as Promise<VoiceToken>,
+    getToken,
     createDevice,
   });
   return { call, device, createDevice, states, onVolume, onStream, handle };
@@ -98,10 +98,10 @@ describe("startVoiceCall", () => {
   });
 
   it("hanging up before the token arrives never creates a Device", async () => {
-    let resolve!: (v: Tok) => void;
+    let resolve!: (v: VoiceToken) => void;
     const { handle, createDevice, states } = setup({ token: new Promise((r) => (resolve = r)) });
     handle.hangup();
-    resolve({ token: "late", identity: "i", expires_at: "x" });
+    resolve({ token: "late", identity: "i", expires_at: "x", stream_key: KEY });
     await tick();
     expect(createDevice).not.toHaveBeenCalled();
     expect(states.map(([s]) => s)).toEqual(["connecting", "ended"]);
@@ -115,19 +115,26 @@ describe("startVoiceCall", () => {
     expect(onStream).toHaveBeenCalledWith(SID, KEY);
   });
 
-  it("does not open a stream without a valid CallSid or a stream_key", async () => {
+  it("does not open a stream without a valid CallSid", async () => {
     const bad = setup();
     await tick();
     bad.call.parameters = { CallSID: "CA-not-a-sid" };
     bad.call.emit("accept");
+    expect(bad.states.at(-1)?.[0]).toBe("in-call");
     expect(bad.onStream).not.toHaveBeenCalled();
+  });
 
-    const noKey = setup({ token: Promise.resolve({ token: "t", identity: "i", expires_at: "x" }) });
+  it("rejects a token without stream_key: plain error, no Device, no stream", async () => {
+    const body = { token: "t", identity: "trainee_0123456789abcdef", expires_at: "2026-12-23T10:10:00Z" };
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify(body), { status: 200 }));
+    const { states, createDevice, onStream } = setup({
+      getToken: (signal) => getVoiceToken(signal, fetchImpl),
+    });
     await tick();
-    noKey.call.parameters = { CallSID: SID };
-    noKey.call.emit("accept");
-    expect(noKey.states.at(-1)?.[0]).toBe("in-call");
-    expect(noKey.onStream).not.toHaveBeenCalled();
+    await tick();
+    expect(createDevice).not.toHaveBeenCalled();
+    expect(onStream).not.toHaveBeenCalled();
+    expect(states.at(-1)).toEqual(["error", "I couldn't reach the line. Try again or use the text version."]);
   });
 
   it("never logs the token or the stream key", async () => {
