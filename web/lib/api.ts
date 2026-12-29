@@ -116,8 +116,3 @@ function parseVoiceToken(json: unknown): VoiceToken | null {
 export function getVoiceToken(signal?: AbortSignal, fetchImpl?: typeof fetch): Promise<VoiceToken> {
   return apiFetch("/api/voice/token", { signal, parse: parseVoiceToken, fetchImpl });
 }
-
-/** DELETE /api/memory ("Forget me"). */
-export function deleteMemory(signal?: AbortSignal): Promise<void> {
-  return apiFetch("/api/memory", { method: "DELETE", signal });
-}
