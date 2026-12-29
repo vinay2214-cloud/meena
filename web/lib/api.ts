@@ -7,7 +7,6 @@ import { matchesSchema } from "@/lib/contracts/validate";
 export type ApiErrorCode =
   | "KILL_SWITCH"
   | "RATE_LIMITED"
-  | "BUDGET_EXCEEDED"
   | "BUDGET_EXHAUSTED"
   | "INVALID_SIGNATURE"
   | "TOKEN_EXPIRED"
@@ -19,7 +18,6 @@ export type ApiErrorCode =
 
 const MESSAGES: Record<ApiErrorCode, string> = {
   KILL_SWITCH: "The demo is resting. Use the text version for now.",
-  BUDGET_EXCEEDED: "The demo is resting. Use the text version for now.",
   BUDGET_EXHAUSTED: "The demo is resting. Use the text version for now.",
   RATE_LIMITED: "You've reached the practice limit for now. Try the text version.",
   TOKEN_EXPIRED: "The session timed out. Start the call again.",
@@ -34,7 +32,6 @@ const MESSAGES: Record<ApiErrorCode, string> = {
 /** Codes that mean "the demo is unavailable", shown as the `busy` state with a text-twin link. */
 export const BUSY_CODES: ReadonlySet<ApiErrorCode> = new Set([
   "KILL_SWITCH",
-  "BUDGET_EXCEEDED",
   "BUDGET_EXHAUSTED",
   "RATE_LIMITED",
 ]);
