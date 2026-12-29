@@ -15,6 +15,7 @@
 | `docs/07-TEST-AND-QA-PLAN.md` | Gates, adversarial tests, gold set |
 | `docs/08-DEMO-AND-SUBMISSION.md` | Video script, Devpost text, checklist |
 | `docs/09-RISKS-AND-OPEN-ITEMS.md` | Risks, unverified facts, decisions |
+| `docs/10-CONSOLE-DEMO-SCRIPT.md` | 2-minute walkthrough of the console with demo data (not the submission video) |
 | `AGENTS.md`, `CLAUDE.md`, `.kiro/`, `.claude/agents/` | Read automatically by the tools |
 | `content/` | Fact sheet (draft), rubric, fallbacks, scenarios |
 

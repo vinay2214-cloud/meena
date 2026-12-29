@@ -2,12 +2,41 @@
 
 Next.js 16 (App Router, Turbopack, Cache Components), React 19, TypeScript strict, Tailwind v4, shadcn/ui (`radix-nova` style). Spec: `.kiro/specs/meena-core/`. UI source of truth: `docs/04-UX-UI-SPEC.md`.
 
-## Run
+## Run the console
+
+Needs Node 20.9 or later (CI uses 24) and pnpm 9.12.3 (`corepack enable` picks it up from `package.json`). Run from the repo root.
 
 ```bash
-pnpm install
-pnpm dev            # http://localhost:3000
+pnpm --dir web install
 ```
+
+### With demo data (no server)
+
+```bash
+NEXT_PUBLIC_MOCK=1 pnpm --dir web dev     # http://localhost:3000
+```
+
+- **Call Meena** replays `contracts/examples/sse-stream.ndjson` in about 12 seconds. It goes through Connecting, the disclosure line, Listening, Thinking and Speaking, then ends with **View report**.
+- No microphone, Twilio account or `.env` is needed. The console says "Demo data: replays a recorded call."
+- `NEXT_PUBLIC_*` values are inlined at build time. For a production build with demo data: `NEXT_PUBLIC_MOCK=1 pnpm --dir web build && pnpm --dir web start`.
+- Demo data is for rehearsing the layout. The submitted video uses a live call (`docs/08-DEMO-AND-SUBMISSION.md`).
+
+### Against the server (live calls)
+
+1. Copy `.env.example` to `.env` in the repo root and fill it in. Never commit it.
+2. Start the server with `make dev` (port 8000).
+3. In a second terminal, run `pnpm --dir web dev`. Without `NEXT_PUBLIC_MOCK` the console calls `NEXT_PUBLIC_API_BASE`, which defaults to `http://localhost:8000`.
+4. **Call Meena** fetches a token from `GET /api/voice/token` and places a browser call with the Twilio Voice SDK. The browser asks for the microphone. Twilio must reach the server, so the first echo test runs over ngrok (`AGENTS.md`, decision 5).
+
+### Pages
+
+| Route | What it shows |
+|---|---|
+| `/` | Judge console: call, live transcript, trust, events, facts |
+| `/about` | How it works, Twilio products, safety, honest limits, licences |
+| `/dev/orb` | Every orb state, for checking motion and reduced motion (not in the nav) |
+
+The 2-minute walkthrough of these screens is in [`docs/10-CONSOLE-DEMO-SCRIPT.md`](../docs/10-CONSOLE-DEMO-SCRIPT.md).
 
 ## Scripts
 
