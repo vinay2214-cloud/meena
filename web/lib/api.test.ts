@@ -56,11 +56,13 @@ describe("getVoiceToken", () => {
     expect((await caught(token({ ...base, stream_key: "../x?y" }))).code).toBe("BAD_RESPONSE");
   });
 
-  it("maps BUDGET_EXHAUSTED and the old BUDGET_EXCEEDED to the resting state", async () => {
-    for (const code of ["BUDGET_EXHAUSTED", "BUDGET_EXCEEDED"]) {
-      const err = await caught(getVoiceToken(undefined, respond(503, { error: { code, message: "x" } })));
-      expect([err.code, err.isBusy]).toEqual([code, true]);
-    }
+  it("maps BUDGET_EXHAUSTED to the resting state", async () => {
+    const err = await caught(getVoiceToken(undefined, respond(503, { error: { code: "BUDGET_EXHAUSTED", message: "x" } })));
+    expect([err.code, err.isBusy]).toEqual(["BUDGET_EXHAUSTED", true]);
+  });
+  it("treats the retired BUDGET_EXCEEDED like any unknown 503: resting, never a dropped line", async () => {
+    const err = await caught(getVoiceToken(undefined, respond(503, { error: { code: "BUDGET_EXCEEDED", message: "x" } })));
+    expect([err.code, err.isBusy]).toEqual(["KILL_SWITCH", true]);
   });
 });
 
