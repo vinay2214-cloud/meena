@@ -3,12 +3,15 @@
 import os
 import re
 from collections.abc import Mapping
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 _HOST = re.compile(r"[A-Za-z0-9.-]+(:\d+)?")
 _ORIGIN = re.compile(r"https?://[a-z0-9.-]+(:\d+)?")
+
+# The one place the Gemini model is named. GEMINI_MODEL overrides it when set.
+GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 
 class Settings(BaseModel):
@@ -24,6 +27,11 @@ class Settings(BaseModel):
     public_host: str
     # HMAC key for stream keys and caller hashing. The .env.example placeholder is too short.
     memory_key: SecretStr = Field(min_length=32)
+    llm_provider: Literal["gemini"] = "gemini"
+    # The minimum length rejects the .env.example placeholder.
+    gemini_api_key: SecretStr = Field(min_length=20)
+    gemini_model: str = GEMINI_MODEL
+    llm_timeout_ms: int = Field(default=4000, gt=0)
     kill_switch: bool = False
     max_call_seconds: float = Field(default=240, gt=0)
     relay_idle_seconds: float = Field(default=20, gt=0)
@@ -43,6 +51,11 @@ class Settings(BaseModel):
         if not _HOST.fullmatch(value):
             raise ValueError("PUBLIC_HOST must be a bare domain: no scheme, path or spaces")
         return value
+
+    @field_validator("gemini_model")
+    @classmethod
+    def _blank_means_pinned(cls, value: str) -> str:
+        return value or GEMINI_MODEL
 
     @field_validator("web_origins", mode="before")
     @classmethod

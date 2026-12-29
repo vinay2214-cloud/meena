@@ -39,6 +39,9 @@ def configure_logging() -> None:
         logger = logging.getLogger(name)
         logger.handlers = []
         logger.propagate = True
+    # One INFO line per model request; our own events cover that.
+    for name in ("google_genai", "httpx2"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     # Access lines carry client IP addresses.
     logging.getLogger("uvicorn.access").disabled = True
 

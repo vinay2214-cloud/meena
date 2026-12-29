@@ -9,6 +9,7 @@ ENV = BASE_ENV | {
     "TWILIO_AUTH_TOKEN": "super-secret",
     "TWILIO_API_KEY_SECRET": "super-secret",
     "MEMORY_KEY": "super-secret" * 3,
+    "GEMINI_API_KEY": "super-secret" * 3,
 }
 
 
@@ -34,6 +35,10 @@ def test_healthz(client: TestClient) -> None:
         {"MEMORY_KEY": ""},
         {"MEMORY_KEY": "super-secret"},
         {"MEMORY_KEY": "generate_a_long_random_string"},
+        {"GEMINI_API_KEY": ""},
+        {"GEMINI_API_KEY": "replace_me"},
+        {"LLM_PROVIDER": "anthropic"},  # no adapter yet (S12)
+        {"LLM_TIMEOUT_MS": "0"},
         {"WEB_ORIGINS": "*"},
         {"WEB_ORIGINS": "http://localhost:3000,https://*.example.test"},
         {"WEB_ORIGINS": "https://meena.example.test/"},
