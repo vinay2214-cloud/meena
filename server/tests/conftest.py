@@ -18,6 +18,7 @@ ENV = {
     "TWILIO_API_KEY_SECRET": "test-api-key-secret-of-32-chars!",
     "TWILIO_TWIML_APP_SID": "AP" + "2" * 32,
     "MEMORY_KEY": "test-memory-key-of-at-least-32-chars",
+    "GEMINI_API_KEY": "test-gemini-key-not-real",
 }
 CALL_SID = "CA" + "3" * 32
 IDENTITY = "trainee_" + "4" * 16

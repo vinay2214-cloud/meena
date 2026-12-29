@@ -28,7 +28,7 @@ This project is MIT-licensed. For every third-party component copied or installe
 | uvicorn | github.com/Kludex/uvicorn | 0.58.0 | BSD-3-Clause | ASGI server | ☑ `LICENSE.md` |
 | sse-starlette | github.com/sysid/sse-starlette | 4.0.1 | BSD-3-Clause | server-sent events | ☑ `LICENSE` |
 | PyYAML | github.com/yaml/pyyaml | 6.0.5 | MIT | reads `content/*.yaml` | ☑ `LICENSE` |
-| httpx2 (dev) | github.com/pydantic/httpx2 | 2.18.1 | BSD-3-Clause | used by Starlette's `TestClient` | ☑ `LICENSE.md` |
+| httpx2 | github.com/pydantic/httpx2 | 2.18.1 | BSD-3-Clause | HTTP client for google-genai; Starlette's `TestClient` in tests | ☑ `LICENSE.md` |
 | pytest (dev) | github.com/pytest-dev/pytest | 9.2.0 | MIT | tests | ☑ `LICENSE` |
 | ruff (dev) | github.com/astral-sh/ruff | 0.17.8 | MIT | lint, format | ☑ `LICENSE` |
 | mypy (dev) | github.com/python/mypy | 2.5.0 | MIT (bundled typeshed: Apache-2.0) | type checks | ☑ `LICENSE` |
@@ -37,7 +37,16 @@ This project is MIT-licensed. For every third-party component copied or installe
 | pathspec (dev, transitive, via mypy) | PyPI | 1.1.1 | MPL-2.0 | used by mypy; dev only, not in the image; unmodified | ☑ `LICENSE` |
 | aiohappyeyeballs (transitive, via twilio's aiohttp) | github.com/aio-libs/aiohappyeyeballs | 2.7.1 | PSF-2.0 | async connection helper; used unmodified (allowed by rule 10) | ☑ `LICENSE` |
 | typing_extensions (transitive) | github.com/python/typing_extensions | 4.16.0 | PSF-2.0 | typing backports; used unmodified (allowed by rule 10) | ☑ `LICENSE` |
-| google-genai (Python) | PyPI | | Apache-2.0 (verify) | default LLM client | ☐ |
+| google-genai | github.com/googleapis/python-genai | 3.12.0 | Apache-2.0 | default LLM client (`server/app/llm/gemini_client.py`); no NOTICE file shipped | ☑ `LICENSE` |
+| google-auth (transitive, via google-genai) | github.com/googleapis/google-cloud-python | 2.63.7 | Apache-2.0 | Google credentials | ☑ `LICENSE` |
+| tenacity (transitive, via google-genai) | github.com/jd/tenacity | 9.1.4 | Apache-2.0 | retry helper | ☑ `LICENSE` |
+| distro (transitive, via google-genai) | github.com/python-distro/distro | 1.9.0 | Apache-2.0 | platform detection | ☑ `LICENSE` |
+| sniffio (transitive, via google-genai) | github.com/python-trio/sniffio | 1.3.1 | MIT OR Apache-2.0 | async library detection | ☑ `LICENSE` |
+| cryptography (transitive, via google-auth) | github.com/pyca/cryptography | 51.0.1 | Apache-2.0 OR BSD-3-Clause | cryptographic primitives | ☑ `LICENSE` |
+| pyasn1 (transitive, via google-auth) | github.com/pyasn1/pyasn1 | 0.6.5 | BSD-2-Clause | ASN.1 parsing | ☑ `LICENSE.rst` |
+| pyasn1-modules (transitive, via google-auth) | github.com/pyasn1/pyasn1-modules | 0.4.2 | BSD-2-Clause | ASN.1 definitions | ☑ `LICENSE.txt` |
+| cffi (transitive, via cryptography) | github.com/python-cffi/cffi | 2.1.1 | MIT-0 | C bindings; MIT without the attribution clause | ☑ `LICENSE` |
+| pycparser (transitive, via cffi) | github.com/eliben/pycparser | 3.12 | BSD-3-Clause | C parser | ☑ `LICENSE` |
 | anthropic (Python, optional) | PyPI | | MIT (verify) | optional LLM client | ☐ |
 | Geist, Geist Mono | Google Fonts via `next/font/google` (self-hosted at build); upstream github.com/vercel/geist-font | Google Fonts build | OFL-1.1, © 2024 The Geist Project Authors, no Reserved Font Name | UI type; numbers and latency | ☑ `google/fonts` `ofl/geist/OFL.txt`, `ofl/geistmono/OFL.txt` (read 19 Dec 2026). Shipped verbatim as `web/public/licenses/Geist-OFL.txt`, `GeistMono-OFL.txt` (served at `/licenses/`) |
 | Noto Sans Telugu, Noto Sans Devanagari | Google Fonts via `next/font/google` (self-hosted at build, not preloaded); upstream github.com/notofonts/telugu, /devanagari | Google Fonts build | OFL-1.1, © 2022 The Noto Project Authors, no Reserved Font Name | Telugu and Hindi script | ☑ `google/fonts` `ofl/notosanstelugu/OFL.txt`, `ofl/notosansdevanagari/OFL.txt` (read 19 Dec 2026). Shipped verbatim as `web/public/licenses/NotoSansTelugu-OFL.txt`, `NotoSansDevanagari-OFL.txt` (served at `/licenses/`) |

@@ -1,0 +1,98 @@
+"""Gemini adapter for LLMClient, on the google-genai SDK."""
+
+import asyncio
+from collections.abc import AsyncGenerator, AsyncIterator
+
+from google import genai
+from google.genai import types
+
+from app.llm.base import LLMError, LLMReply, LLMRequest, Usage, next_piece
+
+_ROLES = {"user": "user", "assistant": "model"}
+# Any other finish reason means the provider cut the reply: safety, recitation, malformed.
+_NORMAL_FINISH = {None, types.FinishReason.STOP, types.FinishReason.MAX_TOKENS}
+
+
+class GeminiClient:
+    """Timeouts use asyncio, not HttpOptions.timeout, so they also bound connecting and
+    streaming gaps. The SDK does not retry unless told to; the caller decides on retries.
+    """
+
+    def __init__(self, client: genai.Client, model: str) -> None:
+        self._client = client
+        self._model = model
+
+    async def generate(self, request: LLMRequest, *, timeout_s: float) -> LLMReply:
+        try:
+            async with asyncio.timeout(timeout_s):
+                response = await self._client.aio.models.generate_content(
+                    model=self._model, contents=_contents(request), config=_config(request)
+                )
+            reply = _reply(response)
+        except Exception as exc:
+            raise _as_llm_error(exc) from exc
+        if not reply.text.strip():
+            raise LLMError("empty")
+        return reply
+
+    async def stream(self, request: LLMRequest, *, timeout_s: float) -> AsyncIterator[LLMReply]:
+        pieces: AsyncIterator[types.GenerateContentResponse] | None = None
+        spoke = False
+        try:
+            async with asyncio.timeout(timeout_s):
+                pieces = await self._client.aio.models.generate_content_stream(
+                    model=self._model, contents=_contents(request), config=_config(request)
+                )
+            while (response := await next_piece(pieces, timeout_s)) is not None:
+                reply = _reply(response)
+                spoke = spoke or bool(reply.text.strip())
+                if reply.text or reply.usage:
+                    yield reply
+            if not spoke:
+                raise LLMError("empty")
+        except Exception as exc:
+            raise _as_llm_error(exc) from exc
+        finally:
+            # Runs on barge-in cancellation too, so the provider stops generating.
+            if isinstance(pieces, AsyncGenerator):
+                await pieces.aclose()
+
+    async def aclose(self) -> None:
+        await self._client.aio.aclose()
+
+
+def _contents(request: LLMRequest) -> list[types.Content]:
+    return [
+        types.Content(role=_ROLES[message.role], parts=[types.Part(text=message.text)])
+        for message in request.messages
+    ]
+
+
+def _config(request: LLMRequest) -> types.GenerateContentConfig:
+    schema = request.json_schema
+    return types.GenerateContentConfig(
+        system_instruction=request.system,
+        temperature=request.temperature,
+        max_output_tokens=request.max_output_tokens,
+        response_mime_type=None if schema is None else "application/json",
+        response_json_schema=None if schema is None else dict(schema),
+    )
+
+
+def _reply(response: types.GenerateContentResponse) -> LLMReply:
+    if response.prompt_feedback and response.prompt_feedback.block_reason:
+        raise LLMError("blocked")
+    if response.candidates and response.candidates[0].finish_reason not in _NORMAL_FINISH:
+        raise LLMError("blocked")
+    meta = response.usage_metadata
+    if meta is None:
+        return LLMReply(response.text or "")
+    output = (meta.candidates_token_count or 0) + (meta.thoughts_token_count or 0)
+    return LLMReply(response.text or "", Usage(meta.prompt_token_count or 0, output))
+
+
+def _as_llm_error(exc: Exception) -> LLMError:
+    """Every provider failure becomes an LLMError, so no caller is left without a fallback."""
+    if isinstance(exc, LLMError):
+        return exc
+    return LLMError("timeout" if isinstance(exc, TimeoutError) else "unavailable")

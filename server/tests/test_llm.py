@@ -1,0 +1,169 @@
+"""The Gemini adapter against a stubbed SDK, and the fake client other tests use."""
+
+import asyncio
+import re
+from collections.abc import AsyncIterator, Awaitable, Callable
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+from google import genai
+from google.genai import errors, types
+
+from app.infra.settings import GEMINI_MODEL, Settings
+from app.llm.base import LLMClient, LLMError, LLMReply, LLMRequest, Message, Usage
+from app.llm.factory import create_llm_client
+from app.llm.gemini_client import GeminiClient
+from tests.conftest import ENV
+from tests.fakes import HANG, FakeLLM
+
+REQUEST = LLMRequest("Be Meena.", (Message("user", "Hi"), Message("assistant", "Yes?")), 80, 0.7)
+APP = Path(__file__).parents[1] / "app"
+SDK_ERROR = errors.ServerError(503, {"error": {"message": "caller said private words"}})
+
+
+def piece(text: str | None, finish: str | None = None, **extra: Any) -> Any:
+    parts = [] if text is None else [{"text": text}]
+    candidate = {"content": {"role": "model", "parts": parts}, "finish_reason": finish}
+    return types.GenerateContentResponse.model_validate({"candidates": [candidate], **extra})
+
+
+class StubSdk:
+    """Stands in for genai.Client: client.aio.models.generate_content[_stream]."""
+
+    def __init__(self, *steps: Any) -> None:
+        self.steps = steps
+        self.aio = self.models = self
+        self.kwargs: dict[str, Any] = {}
+        self.closed = False
+
+    async def _play(self) -> AsyncIterator[Any]:
+        try:
+            for step in self.steps:
+                if isinstance(step, Exception):
+                    raise step
+                if step is HANG:
+                    await asyncio.Event().wait()
+                yield step
+        finally:
+            self.closed = True
+
+    async def generate_content(self, **kwargs: Any) -> Any:
+        self.kwargs = kwargs
+        return await anext(self._play())
+
+    async def generate_content_stream(self, **kwargs: Any) -> AsyncIterator[Any]:
+        self.kwargs = kwargs
+        return self._play()
+
+
+def gemini(*steps: Any) -> tuple[GeminiClient, StubSdk]:
+    sdk = StubSdk(*steps)
+    return GeminiClient(cast(genai.Client, sdk), "test-model"), sdk
+
+
+async def collect(client: LLMClient, timeout_s: float = 1) -> list[LLMReply]:
+    return [reply async for reply in client.stream(REQUEST, timeout_s=timeout_s)]
+
+
+async def generate(client: LLMClient, timeout_s: float = 1) -> LLMReply:
+    return await client.generate(REQUEST, timeout_s=timeout_s)
+
+
+def test_generate_maps_request_and_usage() -> None:
+    meta = {"prompt_token_count": 9, "candidates_token_count": 3, "thoughts_token_count": 2}
+    client, sdk = gemini(piece('{"events": []}', "STOP", usage_metadata=meta))
+    schema = {"type": "object"}
+    request = LLMRequest(REQUEST.system, REQUEST.messages, 80, json_schema=schema)
+    reply = asyncio.run(client.generate(request, timeout_s=1))
+    assert reply == LLMReply('{"events": []}', Usage(input_tokens=9, output_tokens=5))
+    config = sdk.kwargs["config"]
+    assert sdk.kwargs["model"] == "test-model"
+    assert [content.role for content in sdk.kwargs["contents"]] == ["user", "model"]
+    assert config.system_instruction == "Be Meena." and config.max_output_tokens == 80
+    assert config.response_mime_type == "application/json"
+    assert config.response_json_schema == schema
+
+
+def test_stream_yields_pieces_in_order_and_asks_for_plain_text() -> None:
+    client, sdk = gemini(piece("He had "), piece("fever."), piece(None, "STOP"))
+    assert [reply.text for reply in asyncio.run(collect(client))] == ["He had ", "fever."]
+    assert sdk.kwargs["config"].response_mime_type is None
+    assert sdk.kwargs["config"].temperature == 0.7
+
+
+@pytest.mark.parametrize("call", [generate, collect])
+@pytest.mark.parametrize(
+    ("step", "reason"),
+    [
+        (HANG, "timeout"),
+        (SDK_ERROR, "unavailable"),
+        (OSError("no route"), "unavailable"),
+        (piece("Take ", "SAFETY"), "blocked"),
+        (piece(None, prompt_feedback={"block_reason": "SAFETY"}), "blocked"),
+        (piece(" ", "STOP"), "empty"),
+        (piece(None, "MAX_TOKENS"), "empty"),
+    ],
+)
+def test_every_failure_is_an_llm_error_without_provider_text(
+    call: Callable[[LLMClient, float], Awaitable[object]], step: Any, reason: str
+) -> None:
+    async def run() -> None:
+        await call(gemini(step)[0], 0.02)
+
+    with pytest.raises(LLMError) as caught:
+        asyncio.run(run())
+    assert caught.value.reason == str(caught.value) == reason
+
+
+def test_a_stall_mid_stream_times_out_after_the_first_piece() -> None:
+    client, sdk = gemini(piece("He had "), HANG)
+    heard: list[str] = []
+
+    async def run() -> None:
+        async for reply in client.stream(REQUEST, timeout_s=0.02):
+            heard.append(reply.text)
+
+    with pytest.raises(LLMError, match="timeout"):
+        asyncio.run(run())
+    assert heard == ["He had "] and sdk.closed
+
+
+def test_cancelling_a_stream_closes_it_and_stays_a_cancellation() -> None:
+    client, sdk = gemini(piece("He had "), HANG)
+
+    async def run() -> None:
+        task = asyncio.create_task(collect(client, 5))
+        await asyncio.sleep(0.01)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert sdk.closed
+
+    asyncio.run(run())
+
+
+def test_fake_client_scripts_replies_failures_and_hangs() -> None:
+    fake = FakeLLM(["He had ", "fever."], [LLMError("unavailable")], [HANG])
+    assert asyncio.run(generate(fake)).text == "He had fever."
+    for reason in ("unavailable", "timeout"):
+        with pytest.raises(LLMError, match=reason):
+            asyncio.run(collect(fake, 0.01))
+    assert fake.requests == [REQUEST] * 3
+
+
+@pytest.mark.parametrize(
+    ("env", "expected"),
+    [({}, GEMINI_MODEL), ({"GEMINI_MODEL": ""}, GEMINI_MODEL), ({"GEMINI_MODEL": "x"}, "x")],
+)
+def test_model_is_pinned_unless_overridden(env: dict[str, str], expected: str) -> None:
+    settings = Settings.from_env(ENV | env)
+    assert settings.gemini_model == expected
+    assert isinstance(create_llm_client(settings), GeminiClient)  # built offline
+
+
+def test_model_name_and_sdk_import_each_live_in_one_place() -> None:
+    files = {p: p.read_text() for p in APP.rglob("*.py") if not p.name.startswith("._")}
+    named = [p.name for p, text in files.items() if re.search(r"[\"']gemini-\d", text)]
+    importing = {p.parent.name for p, text in files.items() if "from google" in text}
+    assert named == ["settings.py"] and importing == {"llm"}

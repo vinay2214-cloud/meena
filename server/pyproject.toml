@@ -5,6 +5,7 @@ description = "Meena voice practice line: Twilio ConversationRelay server"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.168.3",
+    "google-genai>=3.12.0",
     "pydantic>=2.14.4",
     "pyyaml>=6.0.5",
     "sse-starlette>=4.0.1",
