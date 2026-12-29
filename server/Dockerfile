@@ -11,7 +11,9 @@ RUN uv sync --locked --no-dev
 # Explicit mode: a checkout on exFAT has owner-only files, which the non-root user could not read.
 COPY --chmod=755 content /srv/content
 COPY --chmod=755 server/app ./app
-RUN useradd --system --no-create-home meena
+# The database lives in a directory the non-root user owns; mount a volume here to keep it.
+RUN useradd --system --no-create-home meena && install -d -o meena -g meena /srv/data
+ENV DATABASE_PATH=/srv/data/meena.db
 USER meena
 ENV PATH="/srv/server/.venv/bin:$PATH"
 EXPOSE 8000
