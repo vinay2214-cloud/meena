@@ -21,6 +21,7 @@ pnpm dev            # http://localhost:3000
 | `pnpm check:contrast` | WCAG contrast check of the colour pairs in `styles/tokens.css` |
 | `pnpm build` | Production build |
 | `pnpm check` | All of the above |
+| `pnpm e2e` | Playwright + axe in mock mode at 1440, 768 and 390 px, light and dark. First run: `pnpm exec playwright install chromium` |
 
 ## Design tokens
 
