@@ -9,21 +9,30 @@
 | `POST /twiml` | Twilio signature | Entry for PSTN and browser calls. Returns language `<Gather>` or `<Connect><ConversationRelay>`; or "demo busy" if kill switch on. Params: `From`, `CallSid`, `Digits`, custom `scenario`, `lang` |
 | `POST /connect-action` | Twilio signature | `<Connect action>` callback after ConversationRelay ends. Reads `HandoffData`/status; returns `<Dial>`, `<Say>` or `<Hangup>` |
 | `POST /sms-status` | Twilio signature | SMS delivery status callback |
-| `GET /api/voice/token` | rate-limit, kill-switch | Returns `{token, identity, expires_at, stream_key}`; TTL 10 min. `stream_key` opens the event streams of calls made with this token (`docs/02` §12) |
+| `GET /api/voice/token` | rate-limit, kill-switch; `X-Browser-Id` optional | Returns `{token, identity, expires_at, stream_key}` plus `browser_id` from S9; TTL 10 min. `stream_key` opens the event streams of calls made with this token (`docs/02` §12) |
 | `GET /api/config` | public | Feature flags: languages enabled, scenarios, number, limits, version |
-| `GET /api/calls/{id}` | caller_key cookie or admin | Call detail |
-| `GET /api/calls/{id}/report` | same | Feedback report JSON |
-| `GET /api/memory` | caller_key cookie | MemorySnapshot |
-| `DELETE /api/memory` | caller_key cookie | Forget me |
+| `GET /api/calls/{id}` | `X-Browser-Id` of the caller, or admin | Call detail |
+| `GET /api/calls/{id}/report` | same | `contracts/report.schema.json`. Unknown, unfinished or another browser's call: 404 `NOT_FOUND`, same body |
+| `GET /api/memory` | `X-Browser-Id` | `contracts/memory.schema.json`. Missing or invalid ID: the empty snapshot |
+| `DELETE /api/memory` | `X-Browser-Id` | Forget me: 204, also when there is nothing to delete |
 | `GET /sse/calls/{id}?key=…` | `stream_key` of the identity that started the call | Server-sent events (live). `id` is the Twilio CallSid. Unknown call, other identity or bad key: 404 `NOT_FOUND`, same body |
-| `POST /api/text/session` | rate-limit | Create text-twin session |
-| `WS /ws/text/{session}` | rate-limit | Text twin chat (same pipeline) |
+| `POST /api/text/session` | rate-limit; `X-Browser-Id` optional | Body `{scenario_id, lang}`. Returns `contracts/text-session.schema.json` |
+| `WS /ws/text/{session_id}` | the random session id; `Origin` in `WEB_ORIGINS` | Text twin chat (same pipeline), see "Text twin" below |
 | `WS /ws/relay` | Twilio signature on handshake | ConversationRelay endpoint |
-| `GET /api/admin/status` | `Authorization: Bearer <ADMIN_TOKEN>`; missing or wrong token is the same 404 as an unknown route | `{spent_usd, cap_usd, period: "month", status: "ok"\|"warning"\|"exhausted"}`, the `usage.update` data; polled every 30 s (S11) |
-| `POST /api/admin/kill` | `ADMIN_TOKEN` | `{on: bool}` |
+| `GET /api/admin/status` | `Authorization: Bearer <ADMIN_TOKEN>`; missing or wrong token is the same 404 as an unknown route | `contracts/admin-status.schema.json`: the `usage.update` data plus kill switch, latency and health; polled every 30 s (S11) |
+| `POST /api/admin/kill` | as `/api/admin/status` | Body `{on: bool}`. Returns the new admin status |
 | `GET /healthz`, `GET /readyz` | public | Liveness/readiness |
 
 Rules: no route can cause Twilio to place a call. JSON responses use snake_case. Errors: `{error: {code, message}}`; `message` is human-safe.
+
+**Returning browser** (approved 30 Dec; server side in S9). A signed random ID lets Meena remember a browser between calls. It replaces the cookie planned earlier, because the web app and API are on different sites and CORS sends no credentials.
+1. `browser_id` is `<32 hex random>.<64 hex HMAC>`, signed with `MEMORY_KEY`. It holds nothing about the person.
+2. The voice token and text session responses return it. The browser keeps it in `localStorage` and sends it as the `X-Browser-Id` header, never in a URL.
+3. A valid ID comes back unchanged. A missing or invalid one is replaced by a new ID, never refused, so always store the one returned.
+4. "Forget me": send `DELETE /api/memory`, and after the 204 remove the stored ID. The next call starts as a new caller.
+5. The server stores only the derived `caller_key` and never logs the ID.
+
+**Text twin** (S8). Create a session, show `disclosure`, then open the socket. The browser sends the `user.*` frames of `contracts/text-chat.schema.json`. The server sends the same events as section 3, on this socket and with `call_id` set to the session id, plus `error` frames. Fixed lines arrive as `turn.meena.completed`. After `call.completed` the server closes the socket. A dropped socket ends the session; start a new one.
 
 ## 2. ConversationRelay messages (server side)
 
@@ -144,7 +153,7 @@ class TurnTags(BaseModel):
 
 ## 6. Error codes
 
-`KILL_SWITCH`, `RATE_LIMITED`, `BUDGET_EXHAUSTED`, `INVALID_SIGNATURE`, `TOKEN_EXPIRED`, `NOT_FOUND`, `LLM_UNAVAILABLE`, `INTERNAL`.
+`KILL_SWITCH`, `RATE_LIMITED`, `BUDGET_EXHAUSTED`, `INVALID_SIGNATURE`, `TOKEN_EXPIRED`, `INVALID_REQUEST`, `NOT_FOUND`, `LLM_UNAVAILABLE`, `INTERNAL`.
 
 ## 7. Example payloads
-Examples live in `contracts/examples/` (create during Sprint 0): `turn.tags.json`, `report.json`, `memory.json`, `sse-stream.ndjson`. The web app mocks against these before the server exists.
+Examples live in `contracts/examples/`, one per schema: `<name>.example.json`, `text-chat.example.ndjson` (one session, both directions) and `sse-stream.ndjson`. The web app mocks against these before the server exists.

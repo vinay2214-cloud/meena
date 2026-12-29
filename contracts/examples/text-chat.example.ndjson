@@ -1,0 +1,12 @@
+{"v": 1, "call_id": "txt_00000000000000000000000000000000", "ts": "2026-12-30T10:00:00Z", "type": "call.started", "data": {"scenario_id": "S1", "lang": "en-IN", "call_number": 1, "memory_snapshot_summary": null}}
+{"v": 1, "call_id": "txt_00000000000000000000000000000000", "ts": "2026-12-30T10:00:00Z", "type": "state.changed", "data": {"state": "listening"}}
+{"v": 1, "type": "user.message", "data": {"text": "May I ask what worried you last time?"}}
+{"v": 1, "call_id": "txt_00000000000000000000000000000000", "ts": "2026-12-30T10:00:03Z", "type": "turn.user", "data": {"idx": 1, "text": "May I ask what worried you last time?", "lang": "en-IN"}}
+{"v": 1, "call_id": "txt_00000000000000000000000000000000", "ts": "2026-12-30T10:00:04Z", "type": "turn.tags", "data": {"idx": 1, "events": [{"code": "ASK_PERMISSION", "evidence": "May I ask", "delta": 5}, {"code": "OPEN_Q", "evidence": "what worried you last time", "delta": 4}], "fact_checks": [], "promises": []}}
+{"v": 1, "call_id": "txt_00000000000000000000000000000000", "ts": "2026-12-30T10:00:04Z", "type": "trust.changed", "data": {"trust": 39, "stance": "listening", "delta": 9, "reason_codes": ["ASK_PERMISSION", "OPEN_Q"]}}
+{"v": 1, "call_id": "txt_00000000000000000000000000000000", "ts": "2026-12-30T10:00:05Z", "type": "turn.meena.delta", "data": {"idx": 2, "text_delta": "He had fever last time."}}
+{"v": 1, "call_id": "txt_00000000000000000000000000000000", "ts": "2026-12-30T10:00:05Z", "type": "turn.meena.completed", "data": {"idx": 2, "text": "He had fever last time.", "latency_ms": 820, "interrupted": false, "filler_used": false}}
+{"v": 1, "call_id": "txt_00000000000000000000000000000000", "ts": "2026-12-30T10:00:05Z", "type": "state.changed", "data": {"state": "listening"}}
+{"v": 1, "type": "error", "data": {"code": "INVALID_REQUEST", "message": "That message could not be read. Please try again.", "fatal": false}}
+{"v": 1, "type": "user.end", "data": {}}
+{"v": 1, "call_id": "txt_00000000000000000000000000000000", "ts": "2026-12-30T10:00:20Z", "type": "call.completed", "data": {"outcome": "DEFERRED", "duration_s": 20, "report_url": "/report/txt_00000000000000000000000000000000"}}

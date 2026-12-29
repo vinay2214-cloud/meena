@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/meena/text-chat.schema.json",
+  "title": "TextChatFrame",
+  "description": "Frames on WS /ws/text/{session_id}, one JSON object each, that are not SSE events. The browser sends the user.* frames. The server sends sse-event.schema.json events, unchanged, plus error.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "type", "data"],
+  "properties": {
+    "v": {"const": 1},
+    "type": {"enum": ["user.message", "user.pause", "user.end", "error"]},
+    "data": {"type": "object"}
+  },
+  "oneOf": [
+    {
+      "title": "UserMessage",
+      "description": "One trainee turn. Sent while Meena is replying, it interrupts her, as speech does on a call.",
+      "properties": {
+        "type": {"const": "user.message"},
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["text"],
+          "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 500}}
+        }
+      }
+    },
+    {
+      "title": "UserPause",
+      "description": "Step out of the practice; the same as pressing 0 on a call.",
+      "properties": {"type": {"const": "user.pause"}, "data": {"type": "object", "additionalProperties": false}}
+    },
+    {
+      "title": "UserEnd",
+      "description": "Hang up. call.completed follows, then the server closes the socket.",
+      "properties": {"type": {"const": "user.end"}, "data": {"type": "object", "additionalProperties": false}}
+    },
+    {
+      "title": "TextError",
+      "description": "Server to browser.",
+      "properties": {
+        "type": {"const": "error"},
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code", "message", "fatal"],
+          "properties": {
+            "code": {"enum": ["INVALID_REQUEST", "RATE_LIMITED", "BUDGET_EXHAUSTED", "INTERNAL"]},
+            "message": {"type": "string", "minLength": 1, "description": "Safe to show as is."},
+            "fatal": {
+              "type": "boolean",
+              "description": "True: the server closes the socket next. False: the session goes on."
+            }
+          }
+        }
+      }
+    }
+  ]
+}

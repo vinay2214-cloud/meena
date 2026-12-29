@@ -132,9 +132,9 @@ class MemoryStore(Protocol):
     async def forget(self, caller_key: str) -> None: ...
 ```
 
-`MemorySnapshot`: `calls_count`, `last_outcome`, `last_stance`, `traits[]` (e.g. `felt_pressured`, `prefers_husband_first`), `promises[]` (`text`, `made_at`, `status: open|kept|broken|unknown`, `due_hint`), `last_concern`, `last_summary`.
+`MemorySnapshot`: `calls_count`, `last_outcome`, `last_stance`, `traits[]` (e.g. `felt_pressured`, `prefers_husband_first`), `promises[]` (`text`, `made_at`, `status: open|kept|broken|unknown`, `due_hint`), `last_concern`, `last_summary`, `trust_history[]` (one entry per finished call).
 
-`caller_key = HMAC_SHA256(MEMORY_KEY, E.164 phone or browser identity cookie)`. No raw phone numbers stored except transiently for SMS (held in memory for the call, never persisted unless the user opts in for recap).
+`caller_key = HMAC_SHA256(MEMORY_KEY, E.164 phone or the random part of browser_id)` (`docs/05` §1). No raw phone numbers stored except transiently for SMS (held in memory for the call, never persisted unless the user opts in for recap).
 
 Adapters: **SQLite** (default, always built) and **Twilio Conversation Memory/Orchestrator via TAC** (optional, only if the Console shows it enabled for this account by 21 Dec). Voice-only ConversationRelay mode has neither.
 
@@ -143,7 +143,7 @@ Adapters: **SQLite** (default, always built) and **Twilio Conversation Memory/Or
 | Control | Setting |
 |---|---|
 | Public routes | `/twiml` (signed), `/api/voice/token` (rate-limited), `/ws/text` (rate-limited), static web |
-| CORS | Exact origins in `WEB_ORIGINS` (default `http://localhost:3000`); `GET` only, no credentials, no wildcard |
+| CORS | Exact origins in `WEB_ORIGINS` (default `http://localhost:3000`); no credentials, no wildcard. `GET` only today; S8, S9 and S11 add `POST`, `DELETE` and the headers `Content-Type`, `X-Browser-Id`, `Authorization` |
 | Outbound | **None**. No `/api/call` route. Geo Permissions: outbound voice off; inbound as needed |
 | Token | Voice SDK AccessToken, TTL 10 min, `VoiceGrant(outgoing_application_sid=…, incoming_allow=False)`, random identity |
 | Limits | 3 browser calls/IP/hour, 40 calls/day global (configurable), `MAX_CALL_SECONDS=240` |
@@ -164,8 +164,8 @@ Adapters: **SQLite** (default, always built) and **Twilio Conversation Memory/Or
 - **Admin status (S11):** the admin page polls `GET /api/admin/status` every 30 s.
   - It sends `Authorization: Bearer <ADMIN_TOKEN>`, which the server compares with `hmac.compare_digest`.
   - A missing or wrong token gets the same 404 as an unknown route, so the route's existence is not revealed.
-  - It returns `{spent_usd, cap_usd, period: "month", status}`, the same shape as the `usage.update` data.
-  - S11 adds `Authorization` to the CORS allowed headers. The route stays `GET` only.
+  - It returns `contracts/admin-status.schema.json`: the `usage.update` data plus kill switch, latency and health.
+  - S11 adds `Authorization` to the CORS allowed headers. The status route is `GET` only; the toggle is `POST /api/admin/kill`.
 
 Reason: a public outbound-call endpoint on a Twilio demo cost one team $971.50 in about four hours (Twilio's own case study). Never repeat that pattern.
 
@@ -216,7 +216,7 @@ The stream id is the Twilio CallSid. Only the identity whose token started the c
 4. The server accepts only an id matching `^CA[0-9a-f]{32}$` that is registered and whose owner's `stream_key` equals `key`, compared in constant time. Anything else gets 404 `NOT_FOUND` with the same body, and no stream slot is taken.
 5. Events published before the browser connects, such as `call.started` and the disclosure state, are buffered per call and replayed on connect. The same happens on reconnect.
 6. The key is never logged. It sits in the URL because `EventSource` cannot send headers and CORS sends no credentials, so proxy logs may record it. If one leaks, it opens only that identity's call streams for as long as they are kept, and it cannot place a call. The Voice AccessToken is never put in a URL.
-7. The text twin uses its session id with the same rule (S8).
+7. The text twin does not use this route: its events come over its own socket (`docs/05` §1).
 
 **PSTN call**: dial number → `/twiml` → language `<Gather>` (3 s timeout, default English) → `<ConversationRelay>` → same pipeline. Caller key = HMAC(from number).
 
