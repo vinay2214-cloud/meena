@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from app.contracts_models import SSE_EVENT
+from app.contracts_models import SSE_EVENT, TurnTags
 
 CONTRACTS = Path(__file__).parents[2] / "contracts"
 SCHEMA = json.loads((CONTRACTS / "sse-event.schema.json").read_text())
@@ -76,6 +76,20 @@ def test_shared_shapes_mirror_turn_tags() -> None:
             fields[name] == source[name] for name in fields.keys() & source.keys() - {"code"}
         )
     assert data["promises"] == TAGS["promises"]
+
+
+def test_turn_tags_model_matches_contract() -> None:
+    def undefaulted(node: Any) -> Any:
+        if isinstance(node, dict):
+            return {k: undefaulted(v) for k, v in node.items() if k != "default"}
+        return node
+
+    schema = TurnTags.model_json_schema()
+    model = _plain(schema, schema["$defs"])
+    assert model["properties"] == undefaulted(TAGS)
+    assert model["required"] == ["events"] and model["additionalProperties"] is False
+    example = (CONTRACTS / "examples" / "turn-tags.example.json").read_text()
+    assert len(TurnTags.model_validate_json(example).events) == 2
 
 
 def test_reason_codes_are_the_tagger_codes_plus_code_only_ones() -> None:

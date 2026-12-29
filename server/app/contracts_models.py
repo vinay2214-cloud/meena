@@ -1,4 +1,4 @@
-"""Pydantic models for contracts/sse-event.schema.json, the source of truth.
+"""Pydantic models for contracts/*.schema.json, the source of truth.
 
 tests/test_contracts_models.py fails if these models and the schema differ in any field,
 limit or enum value. Change the contract first, by PR, then this file.
@@ -194,3 +194,28 @@ class VoiceTokenResponse(_Contract):
     identity: str = Field(min_length=1)
     expires_at: AwareDatetime
     stream_key: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+# contracts/turn-tags.schema.json: what the tagger model may say about one trainee turn.
+class EventTag(_Contract):
+    code: TaggerCode
+    evidence: str = Field(max_length=80)
+    confidence: float = Field(default=0.8, ge=0, le=1)
+
+
+class FactClaim(FactCheck):
+    evidence: str = Field(default="", max_length=80)
+
+
+class SafetyTag(_Contract):
+    pause_request: bool = False
+    asks_meena_for_medical_advice: bool = False
+    abuse: bool = False
+    off_topic: bool = False
+
+
+class TurnTags(_Contract):
+    events: list[EventTag] = Field(max_length=6)
+    fact_claims: list[FactClaim] = Field(default=[], max_length=4)
+    promises: list[PromiseMade] = Field(default=[], max_length=3)
+    safety: SafetyTag = SafetyTag()
