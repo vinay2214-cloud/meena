@@ -18,7 +18,8 @@ from app.core.state_engine import (
 )
 
 RUBRIC = load_rubric()
-S1 = ScenarioRules(trust_start=30, concerns=("fever", "many injections"))
+S1 = ScenarioRules(trust_start=30, concerns=("fever", "many injections"), pressure_limit=2)
+S2 = ScenarioRules(trust_start=35, concerns=("husband", "wages"))
 S3 = ScenarioRules(trust_start=25, concerns=("decided",), can_agree=False)
 
 
@@ -158,9 +159,20 @@ def test_second_concern_is_voiced_once_when_she_opens_up() -> None:
     assert play(first.state, tags()).directive == "consider_options"
 
 
-def test_she_ends_the_call_after_being_pressured_twice() -> None:
-    result = play(state(90), tags("PRESSURE"), *[tags()] * 3, tags("PRESSURE"))
-    assert result.state.stance == "open" and result.directive == "end_call"
+@pytest.mark.parametrize(("rules", "ends"), [(S1, True), (S2, False)])
+def test_two_pressured_turns_end_the_call_only_where_the_scenario_says_so(
+    rules: ScenarioRules, ends: bool
+) -> None:
+    result = play(state(90, rules), tags("PRESSURE"), *[tags()] * 3, tags("PRESSURE"))
+    assert result.state.stance == "open" and (result.directive == "end_call") is ends
+
+
+@pytest.mark.parametrize("rules", [S1, S2, S3])
+def test_pressure_from_the_scenario_start_still_ends_the_call_through_trust(
+    rules: ScenarioRules,
+) -> None:
+    result = play(start_call(rules, RUBRIC), tags("PRESSURE"), tags("PRESSURE"))
+    assert result.state.stance == "closing" and result.directive == "end_call"
 
 
 @pytest.mark.parametrize(

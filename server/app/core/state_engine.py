@@ -41,7 +41,8 @@ class ScenarioRules:
     trust_start: float
     concerns: tuple[str, ...]  # primary first
     can_agree: bool = True  # False for S3: respecting her refusal is the success
-    pressure_limit: int = 2  # she ends the call at this many pressured turns
+    # She ends the call at this many pressured turns, if the scenario says so (S1: twice).
+    pressure_limit: int | None = None
 
 
 @dataclass(frozen=True)
@@ -137,11 +138,9 @@ def _recently(code: TaggerCode, state: CallState, turns: int) -> bool:
 
 def _directive(state: CallState, tags: TurnTags, contradicted: bool) -> Directive:
     """First match wins: ending, then this turn's content, then stance."""
-    if (
-        tags.safety.abuse
-        or state.stance == "closing"
-        or state.pressure_count >= state.rules.pressure_limit
-    ):
+    limit = state.rules.pressure_limit
+    pressed_too_often = limit is not None and state.pressure_count >= limit
+    if tags.safety.abuse or state.stance == "closing" or pressed_too_often:
         return "end_call"
     if tags.safety.asks_meena_for_medical_advice:
         return "say_dont_know"
