@@ -38,6 +38,30 @@ NEXT_PUBLIC_MOCK=1 pnpm --dir web dev     # http://localhost:3000
 
 The 2-minute walkthrough of these screens is in [`docs/10-CONSOLE-DEMO-SCRIPT.md`](../docs/10-CONSOLE-DEMO-SCRIPT.md).
 
+## Demo-call checklist
+
+For a live demo call or the video take (`docs/08-DEMO-AND-SUBMISSION.md` §2–3). Fill in the two placeholders before you start; never put a personal number here.
+
+**Before the call**
+- [ ] Phone number: `+1 XXX XXX XXXX` (placeholder: the Twilio number is pending identity verification, so `PHONE_NUMBER` in `lib/console-config.ts` is `null` and the console shows "Phone line coming soon.").
+- [ ] Browser link: `https://<web-host>/` (the console). Fallback if the call can't start: `https://<web-host>/text`.
+- [ ] Server running, `NEXT_PUBLIC_MOCK` **not** set: a live call never uses demo data.
+- [ ] Fresh caller for call 1: on `/memory`, press **Forget me** so no earlier calls show. Keep the same browser for call 2.
+- [ ] Headset on, dark mode, zoom 110%, scenario **Fever fear**, consent ticked.
+
+**The first 10 seconds**
+| Time | What happens | What you do |
+|---|---|---|
+| 0–1 s | Press **Call Meena**, then **Start call**; the console shows **Connecting…** | Say nothing. |
+| 1–6 s | The disclosure plays: "This is a practice line. Meena is an AI character, not a real person. Say pause any time to step out." It can't be interrupted. | Say nothing; let it finish. |
+| 6–10 s | Meena opens: "I told the other didi already. My husband says no. He had fever last time." | Wait for her to finish, then give your first line. |
+
+Your first line sets up the story in docs/08: open badly so the trust meter falls and Meena turns guarded, then repair.
+- **Opening badly (the video take):** "It is mandatory, you have to bring him." Expect a **Pressure** chip and trust going down.
+- **Opening well (a quick live demo):** "May I ask what happened after the last vaccine?" Expect **Asked permission** and **Open question** chips and trust going up.
+
+Say "pause" at any time to step out of character.
+
 ## Scripts
 
 | Script | What it does |
