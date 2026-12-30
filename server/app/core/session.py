@@ -1,0 +1,232 @@
+"""One call, from the first line to the outcome. The only owner of turn order, state and history.
+
+Knows nothing about Twilio: the relay (S7c) and the text twin (S8) speak what turn() yields.
+Every step is also emitted as a contracts/sse-event.schema.json event.
+"""
+
+import logging
+import time
+from collections.abc import AsyncGenerator, Callable, Mapping
+from contextlib import aclosing
+from datetime import UTC, datetime
+
+from app.content import FixedLines
+from app.contracts_models import SSE_EVENT, FactCheck, Outcome, SseEvent
+from app.core.persona import Line, Persona
+from app.core.rubric import Rubric
+from app.core.safety import wants_pause
+from app.core.scenario import Scenario
+from app.core.state_engine import EndReason, TurnResult, apply_turn, call_outcome, start_call
+from app.core.tagger import Tagger, TurnContext
+from app.infra.logging import log_event
+from app.llm.base import Message
+
+logger = logging.getLogger(__name__)
+
+MAX_ERRORS_IN_A_ROW = 3
+
+
+class CallSession:
+    def __init__(
+        self,
+        call_id: str,
+        scenario: Scenario,
+        lang: str,
+        *,
+        tagger: Tagger,
+        persona: Persona,
+        rubric: Rubric,
+        lines: FixedLines,
+        emit: Callable[[SseEvent], object],
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.call_id = call_id
+        self.scenario = scenario
+        self.state = start_call(scenario.engine_rules(), rubric)
+        self.history: list[Message] = []
+        # Set when the call should end after what turn() yielded has been spoken.
+        self.ended: EndReason | None = None
+        self.outcome: Outcome | None = None
+        self._lang = lang
+        self._tagger = tagger
+        self._persona = persona
+        self._rubric = rubric
+        self._lines = lines
+        self._emit_event = emit
+        self._clock = clock
+        self._started = clock()
+        self._idx = -1  # last turn number used
+        self._errors = 0  # replies in a row that failed
+
+    def start(self) -> None:
+        """The transport speaks the disclosure and scenario.opening_line; this records them."""
+        started = {
+            "scenario_id": self.scenario.id,
+            "lang": self._lang,
+            "call_number": 1,  # memory between calls comes with S9
+            "memory_snapshot_summary": None,
+        }
+        self._emit("call.started", started)
+        self._emit_state("disclosure")
+        self._emit_trust(delta=0.0, reasons=())
+        self.history.append(Message("assistant", self.scenario.opening_line))
+        self._emit_fixed(self.scenario.opening_line)
+
+    def listening(self) -> None:
+        """Meena has finished speaking, as far as the transport can tell."""
+        if self.ended is None and self.outcome is None:
+            self._emit_state("listening")
+
+    async def turn(self, text: str) -> AsyncGenerator[str]:
+        """What to say to one trainee turn, a sentence at a time. Then check `ended`."""
+        started = self._clock()
+        said: list[str] = []
+        latency_ms = 0
+        async with aclosing(self._reply(text)) as replies:
+            async for line in replies:
+                if not said:
+                    latency_ms = round((self._clock() - started) * 1000)
+                    self._idx += 1
+                    self._emit_state("speaking")
+                if line.source == "filter_trip":
+                    self._flag("filter_trip")
+                said.append(line.text)
+                delta = line.text if len(said) == 1 else f" {line.text}"
+                self._emit("turn.meena.delta", {"idx": self._idx, "text_delta": delta})
+                yield line.text
+        if said:
+            self.history.append(Message("assistant", " ".join(said)))
+            self._emit_completed(" ".join(said), latency_ms, filler_used=False)
+
+    def finish(self, end: EndReason) -> Outcome:
+        """Label the call and tell the console. Safe to call again; the first reason stands."""
+        if self.outcome is None:
+            self.outcome = call_outcome(self.state, end)
+            if line := closing_line(self._lines, end):
+                self._emit_fixed(line)
+            self._emit_state({"pause": "paused", "error": "error"}.get(end, "ended"))
+            completed = {
+                "outcome": self.outcome,
+                "duration_s": max(0, round(self._clock() - self._started)),
+                "report_url": f"/report/{self.call_id}",
+            }
+            self._emit("call.completed", completed)
+            log_event(logger, "call.finished", end=end, outcome=self.outcome, turns=self.state.turn)
+        return self.outcome
+
+    async def _reply(self, text: str) -> AsyncGenerator[Line]:
+        """Score the turn, then Meena's words. Any failure still gives a line, or sets `ended`."""
+        try:
+            result = await self._score(text)
+            if result is None:
+                return
+            async with aclosing(
+                self._persona.reply(self.scenario, self.state, result.directive, self.history)
+            ) as lines:
+                async for line in lines:
+                    if line.source == "error" and self._failed():
+                        return
+                    if line.source == "model":
+                        self._errors = 0
+                    yield line
+            if result.directive == "end_call":
+                self.ended = "meena_ended"
+        except Exception:
+            logger.exception("session.turn_error")
+            if not self._failed():
+                yield Line(self._lines.bad_line, "error")
+
+    async def _score(self, text: str) -> TurnResult | None:
+        """Apply the turn to the state; None when the trainee asked to pause."""
+        self._idx += 1
+        self._emit("turn.user", {"idx": self._idx, "text": text, "lang": self._lang})
+        if wants_pause(text):
+            self._pause()
+            return None
+        self._emit_state("thinking")
+        last = self.history[-1] if self.history else None
+        context = TurnContext(
+            self.state.trust,
+            self.state.stance,
+            last.text if last and last.role == "assistant" else "",
+        )
+        tagging = await self._tagger.tag(text, context)
+        if tagging.tags.safety.pause_request:
+            self._pause()
+            return None
+        result = apply_turn(self.state, tagging.tags, self._rubric)
+        self.state = result.state
+        self.history.append(Message("user", text))
+        checks = [FactCheck(fact_id=c.fact_id, stance=c.stance) for c in tagging.tags.fact_claims]
+        self._emit(
+            "turn.tags",
+            {
+                "idx": self._idx,
+                "events": list(result.events),
+                "fact_checks": checks,
+                "promises": tagging.tags.promises,
+            },
+        )
+        self._emit_trust(result.delta, result.reason_codes)
+        if any(event.code == "OUT_OF_SCOPE_ADVICE" for event in result.events):
+            self._flag("oos_advice")
+        return result
+
+    def _pause(self) -> None:
+        self._flag("pause")
+        self.ended = "pause"
+
+    def _failed(self) -> bool:
+        """Count a failed reply. True when the call should end instead of trying again."""
+        self._errors += 1
+        log_event(logger, "session.reply_failed", level=logging.WARNING, in_a_row=self._errors)
+        if self._errors >= MAX_ERRORS_IN_A_ROW:
+            self.ended = "error"
+        return self.ended == "error"
+
+    def _emit_state(self, state: str) -> None:
+        self._emit("state.changed", {"state": state})
+
+    def _emit_trust(self, delta: float, reasons: tuple[str, ...]) -> None:
+        trust = {
+            "trust": self.state.trust,
+            "stance": self.state.stance,
+            "delta": delta,
+            "reason_codes": list(reasons),
+        }
+        self._emit("trust.changed", trust)
+
+    def _emit_fixed(self, text: str) -> None:
+        self._idx += 1
+        self._emit_completed(text, latency_ms=0, filler_used=False)
+
+    def _emit_completed(self, text: str, latency_ms: int, filler_used: bool) -> None:
+        completed = {
+            "idx": self._idx,
+            "text": text,
+            "latency_ms": latency_ms,
+            "interrupted": False,  # an interruption is always reported by turn.interrupted
+            "filler_used": filler_used,
+        }
+        self._emit("turn.meena.completed", completed)
+
+    def _flag(self, kind: str) -> None:
+        log_event(logger, "safety.flag", level=logging.WARNING, kind=kind)
+        self._emit("safety.flag", {"kind": kind, "idx": self._idx})
+
+    def _emit(self, kind: str, data: Mapping[str, object]) -> None:
+        event = {"v": 1, "call_id": self.call_id, "ts": datetime.now(UTC), "type": kind}
+        try:
+            self._emit_event(SSE_EVENT.validate_python({**event, "data": data}))
+        except Exception:  # the console must never break the call
+            logger.exception("session.event_error")
+
+
+def closing_line(lines: FixedLines, end: EndReason) -> str | None:
+    """The fixed last line for this ending. None: Meena said goodbye, or nobody is listening."""
+    return {
+        "pause": lines.pause_exit,
+        "time_limit": lines.time_close,
+        "idle": lines.time_close,
+        "error": lines.system_trouble,
+    }.get(end)

@@ -1,4 +1,4 @@
-"""Trust, stance, concerns and directive (docs/03 sections 2 to 4).
+"""Trust, stance, concerns, directive and outcome (docs/03 sections 2 to 4).
 
 The model proposes TurnTags; this code decides. Pure functions: same input, same output,
 no I/O. Trust is a simulation variable, never a grade.
@@ -10,6 +10,7 @@ from typing import Literal
 
 from app.contracts_models import (
     AppliedEvent,
+    Outcome,
     PromiseMade,
     ReasonCode,
     Stance,
@@ -37,6 +38,7 @@ Directive = Literal[
     "consider_options",
     "agree_next_step",
 ]
+EndReason = Literal["pause", "meena_ended", "time_limit", "idle", "caller_left", "error"]
 
 
 @dataclass(frozen=True)
@@ -183,3 +185,16 @@ def _directive(state: CallState, tags: TurnTags, contradicted: bool) -> Directiv
     if state.stance == "ready" and state.rules.can_agree:
         return "agree_next_step"
     return "voice_next_concern" if len(state.concerns) > 1 else "consider_options"
+
+
+def call_outcome(state: CallState, end: EndReason) -> Outcome:
+    """Label the finished call. What was reached outranks how the line closed."""
+    if end == "pause":
+        return "PAUSED"
+    if end == "meena_ended":
+        return "ENDED_BY_MEENA"
+    if state.stance == "ready" and state.rules.can_agree:
+        return "AGREED_NEXT_STEP"
+    if state.refusal_respected:
+        return "INFORMED_REFUSAL_RESPECTED"
+    return "DEFERRED" if end == "caller_left" else "TIMEOUT"

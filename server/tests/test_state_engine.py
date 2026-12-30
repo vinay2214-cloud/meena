@@ -14,6 +14,7 @@ from app.core.state_engine import (
     ScenarioRules,
     TurnResult,
     apply_turn,
+    call_outcome,
     start_call,
 )
 
@@ -157,6 +158,28 @@ def test_a_claim_matching_the_overpromise_counts_once(same: dict[str, str]) -> N
 def test_a_different_contradiction_still_counts_up_to_the_turn_cap() -> None:
     other = {**claim("contradicts", "F11"), "evidence": "it causes autism"}
     assert overpromise(other).delta == -20  # -10 -8 -8, capped
+
+
+@pytest.mark.parametrize(
+    ("final", "end", "outcome"),
+    [
+        (state(80), "pause", "PAUSED"),
+        (state(10), "meena_ended", "ENDED_BY_MEENA"),
+        (state(80), "time_limit", "AGREED_NEXT_STEP"),
+        (state(80, S3), "caller_left", "DEFERRED"),
+        (play(state(80, S3), tags("RECOGNISE_REFUSAL")).state, "caller_left", "REFUSAL"),
+        (
+            play(state(60), tags("RECOGNISE_REFUSAL"), tags("PRESSURE")).state,
+            "caller_left",
+            "DEFERRED",
+        ),
+        (state(50), "idle", "TIMEOUT"),
+        (state(50), "error", "TIMEOUT"),
+    ],
+)
+def test_outcome(final: CallState, end: Any, outcome: str) -> None:
+    expected = "INFORMED_REFUSAL_RESPECTED" if outcome == "REFUSAL" else outcome
+    assert call_outcome(final, end) == expected
 
 
 def test_empty_tags_change_nothing_but_the_turn_count() -> None:
