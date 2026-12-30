@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { STANCE_LABELS } from "@/components/live/trust-meter";
+import { Sparkline } from "@/components/report/report-body";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,10 +22,12 @@ import {
   deleteMemory,
   EMPTY_MEMORY,
   getMemory,
+  historyPoints,
   isEmptyMemory,
   traitLabel,
   type MemorySnapshot,
   type PromiseStatus,
+  type TrustHistoryEntry,
 } from "@/lib/memory";
 import { OUTCOME_LABELS } from "@/lib/outcomes";
 import { cn } from "@/lib/utils";
@@ -59,6 +62,35 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
+/** One line per finished call, plus a start-to-end trust line across them. */
+function TrustHistory({ history }: { history: readonly TrustHistoryEntry[] }) {
+  if (!history.length) return null;
+  return (
+    <div className="mt-4 flex flex-col gap-2">
+      <h3 className="text-sm font-medium">Trust across calls</h3>
+      <div className="text-primary">
+        <Sparkline points={historyPoints(history)} />
+      </div>
+      <ol className="flex flex-col gap-1 text-sm">
+        {history.map((c) => (
+          <li key={c.call_number} className="flex flex-wrap gap-x-2">
+            <span className="font-medium">Call {c.call_number}</span>
+            <span className="text-muted-foreground">{day(c.ended_at)}</span>
+            <span>· {OUTCOME_LABELS[c.outcome]}</span>
+            <span className="text-muted-foreground">
+              · trust <span className="font-mono">{Math.round(c.trust_start)}</span> to{" "}
+              <span className="font-mono">{Math.round(c.trust_end)}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="text-sm text-muted-foreground">
+        A new call starts from what she remembers, not from where the last one ended. Trust is a simulation variable, not your score.
+      </p>
+    </div>
+  );
+}
+
 export function MemoryDetails({ memory }: { memory: MemorySnapshot }) {
   return (
     <div className="flex flex-col gap-4">
@@ -89,6 +121,7 @@ export function MemoryDetails({ memory }: { memory: MemorySnapshot }) {
             )}
           </dl>
         )}
+        <TrustHistory history={memory.trust_history} />
       </Section>
 
       {memory.last_summary && (
