@@ -17,7 +17,7 @@ from app.core.scenario import load_scenarios
 from app.core.session import CallSession
 from app.core.tagger import Tagger
 from app.llm.base import LLMError, Message
-from tests.fakes import FakeLLM
+from tests.fakes import HANG, FakeLLM
 
 LINES = load_fixed_lines()
 S1 = load_scenarios()["S1"]
@@ -48,7 +48,7 @@ def make(*scripts: Any, timeout_s: float = 1) -> tuple[CallSession, list[SseEven
 
 
 async def say(session: CallSession, text: str) -> list[str]:
-    return [line async for line in session.turn(text)]
+    return [speech.text async for speech in session.turn(text)]
 
 
 def kinds(events: list[SseEvent]) -> list[str]:
@@ -104,6 +104,16 @@ def test_a_pause_only_the_tagger_hears_ends_without_scoring() -> None:
     assert session.ended == "pause" and session.state.trust == S1.trust_start
 
 
+def test_waiting_is_covered_by_fillers(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(session_module, "FILLER_AFTER_S", 0.02)
+    monkeypatch.setattr(session_module, "FILLER_GAP_S", 0.02)
+    session, events, _ = make([HANG], [HANG], timeout_s=0.2)  # tagger and persona both time out
+    assert asyncio.run(say(session, "Hello")) == [*LINES.filler, LINES.bad_line]
+    done = events[-1].data.model_dump()
+    assert done["filler_used"] and done["text"] == LINES.bad_line and done["latency_ms"] >= 300
+    assert session.state.trust == S1.trust_start and session.state.turn == 1
+
+
 def test_three_failed_replies_in_a_row_end_the_call() -> None:
     fail = (tags(), DOWN)
     session, events, _ = make(*fail, *fail, tags(), ["Yes."], *fail, *fail, *fail)
@@ -146,3 +156,54 @@ def test_meena_ends_the_call_after_her_goodbye() -> None:
     assert asyncio.run(say(session, "You fool")) == ["I am keeping the phone now."]
     assert session.ended == "meena_ended" and session.finish("meena_ended") == "ENDED_BY_MEENA"
     assert session.finish("caller_left") == "ENDED_BY_MEENA"
+
+
+async def cancel_after(session: CallSession, text: str, seconds: float) -> None:
+    task = asyncio.create_task(say(session, text))
+    await asyncio.sleep(seconds)
+    task.cancel()
+    await asyncio.wait({task})
+    assert task.cancelled()
+
+
+def test_words_cut_off_before_scoring_join_the_next_turn() -> None:
+    session, events, llm = make([HANG], tags("OPEN_Q", quote="may I ask why"), ["Yes."])
+
+    async def run() -> None:
+        await cancel_after(session, "Hello Meena may I", 0.05)
+        assert await say(session, "ask why") == ["Yes."]
+
+    asyncio.run(run())
+    assert llm.cancelled == 1 and session.state.turn == 1 and session.state.trust == 34
+    assert [e.data.model_dump()["idx"] for e in events if e.type == "turn.user"] == [1, 1]
+    assert session.history[1:] == [
+        Message("user", "Hello Meena may I ask why"),
+        Message("assistant", "Yes."),
+    ]
+
+
+def test_an_interruption_keeps_only_what_was_heard() -> None:
+    session, events, llm = make(tags(), ["He had fever last time. ", HANG], tags(), ["Yes."])
+
+    async def run() -> None:
+        await cancel_after(session, "Hello", 0.05)
+        session.interrupted("He had fe", 700)
+        session.interrupted("", 0)  # repeated: nothing left to cut
+        await say(session, "Sorry, go on")
+
+    asyncio.run(run())
+    assert llm.cancelled == 1
+    assert session.history[2] == Message("assistant", "He had fe") and len(session.history) == 5
+    cut = [event.data.model_dump() for event in events if event.type == "turn.interrupted"]
+    assert cut == [{"idx": 2, "truncated_text": "He had fe", "duration_until_interrupt_ms": 700}]
+
+
+def test_interrupting_a_filler_leaves_earlier_lines_alone() -> None:
+    session, events, _ = make([HANG])
+
+    async def run() -> None:
+        await cancel_after(session, "Hello", 0.02)
+        session.interrupted("Hmm", 200)
+
+    asyncio.run(run())
+    assert session.history == [OPENING] and "turn.interrupted" not in kinds(events)
