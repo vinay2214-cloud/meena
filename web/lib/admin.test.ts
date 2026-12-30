@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api";
-import { ADMIN_POLL_MS, getAdminStatus, startAdminPoller } from "@/lib/admin";
-import { MOCK_ADMIN_TOKEN, MOCK_USAGE, mockAdminFetch } from "@/lib/mock-admin";
+import { ADMIN_POLL_MS, getAdminStatus, setKillSwitch, startAdminPoller, type AdminStatus } from "@/lib/admin";
+import { MOCK_ADMIN_TOKEN, MOCK_STATUS, mockAdminFetch, resetMockAdmin } from "@/lib/mock-admin";
 
-const usage = { spent_usd: 8.1, cap_usd: 10, period: "month", status: "warning" } as const;
+const usage: AdminStatus = { ...MOCK_STATUS, spent_usd: 8.1, status: "warning" };
 
 const respond = (status: number, body: unknown) =>
   vi.fn<typeof fetch>(async () =>
@@ -44,16 +44,38 @@ describe("getAdminStatus", () => {
     expect(init?.method).toBe("GET");
   });
 
-  it("treats a 404 as NOT_FOUND and a body off the usage.update schema as BAD_RESPONSE", async () => {
+  it("treats a 404 as NOT_FOUND and a body off the admin-status contract as BAD_RESPONSE", async () => {
     await expect(getAdminStatus("x", { fetchImpl: respond(404, {}) })).rejects.toMatchObject({ code: "NOT_FOUND" });
-    const bad = respond(200, { spent_usd: 1, daily_cap_usd: 10 });
+    // The pre-S11 shape (usage.update data only) is no longer enough.
+    const bad = respond(200, { spent_usd: 1, cap_usd: 10, period: "month", status: "ok" });
     await expect(getAdminStatus("x", { fetchImpl: bad })).rejects.toMatchObject({ code: "BAD_RESPONSE" });
   });
 });
 
+describe("setKillSwitch", () => {
+  it("POSTs {on} with the Bearer token and returns the new status", async () => {
+    const fetchImpl = respond(200, { ...usage, kill_switch: { on: true, locked: false } });
+    expect((await setKillSwitch("s3cret", true, fetchImpl)).kill_switch.on).toBe(true);
+    const [url, init] = fetchImpl.mock.calls[0]!;
+    expect(String(url)).toMatch(/\/api\/admin\/kill$/);
+    expect([init?.method, init?.body]).toEqual(["POST", JSON.stringify({ on: true })]);
+    expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer s3cret");
+  });
+});
+
 describe("mockAdminFetch", () => {
+  it("flips the switch, but a locked switch stays on", async () => {
+    resetMockAdmin();
+    expect((await setKillSwitch(MOCK_ADMIN_TOKEN, true, mockAdminFetch)).kill_switch.on).toBe(true);
+    expect((await setKillSwitch(MOCK_ADMIN_TOKEN, false, mockAdminFetch)).kill_switch.on).toBe(false);
+    resetMockAdmin({ ...MOCK_STATUS, kill_switch: { on: true, locked: true } });
+    expect((await setKillSwitch(MOCK_ADMIN_TOKEN, false, mockAdminFetch)).kill_switch).toEqual({ on: true, locked: true });
+    await expect(setKillSwitch("wrong", true, mockAdminFetch)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    resetMockAdmin();
+  });
+
   it("answers like the documented server: data for the right token, the plain 404 otherwise", async () => {
-    expect(await getAdminStatus(MOCK_ADMIN_TOKEN, { fetchImpl: mockAdminFetch })).toEqual(MOCK_USAGE);
+    expect(await getAdminStatus(MOCK_ADMIN_TOKEN, { fetchImpl: mockAdminFetch })).toEqual(MOCK_STATUS);
     await expect(getAdminStatus("wrong", { fetchImpl: mockAdminFetch })).rejects.toMatchObject({
       code: "NOT_FOUND",
     });

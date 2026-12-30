@@ -1,35 +1,43 @@
 // Admin status (docs/02 §7 "Admin status", docs/05 §1): GET /api/admin/status with
 // Authorization: Bearer <ADMIN_TOKEN>. A missing or wrong token gets the same 404 as an unknown
-// route. The body is the usage.update data, validated against the generated SSE schema.
-// The token only ever lives in the caller's memory and in that one request header.
-import type { UsagePayload } from "@/components/admin/usage-widget";
+// route. The body is contracts/admin-status.schema.json: the usage.update data plus kill switch,
+// latency and health. POST /api/admin/kill {on} returns the same shape.
+// The token only ever lives in the caller's memory and in the request header.
 import { ApiError, apiFetch } from "@/lib/api";
 import { MOCK_MODE } from "@/lib/config";
-import { sseEventSchema } from "@/lib/contracts/generated/sse-event";
+import { adminStatusSchema, type AdminStatus } from "@/lib/contracts/generated/admin-status";
 import { matchesSchema } from "@/lib/contracts/validate";
+
+export type { AdminStatus };
 
 export const ADMIN_POLL_MS = 30_000;
 
-type Branch = (typeof sseEventSchema.oneOf)[number];
-type UsageBranch = Extract<Branch, { properties: { type: { const: "usage.update" } } }>;
-const usageSchema = sseEventSchema.oneOf.find(
-  (b): b is UsageBranch => b.properties.type.const === "usage.update",
-)!.properties.data;
+export const parseAdminStatus = (json: unknown): AdminStatus | null =>
+  matchesSchema(adminStatusSchema, json) ? (json as AdminStatus) : null;
 
-export const parseUsage = (json: unknown): UsagePayload | null =>
-  matchesSchema(usageSchema, json) ? (json as UsagePayload) : null;
+// The mock is imported only in mock builds, so production bundles never contain it.
+const mockFetch = async () => (MOCK_MODE ? (await import("@/lib/mock-admin")).mockAdminFetch : undefined);
 
 export async function getAdminStatus(
   token: string,
   { signal, fetchImpl }: { signal?: AbortSignal; fetchImpl?: typeof fetch } = {},
-): Promise<UsagePayload> {
-  // The mock is imported only in mock builds, so production bundles never contain it.
-  const impl = fetchImpl ?? (MOCK_MODE ? (await import("@/lib/mock-admin")).mockAdminFetch : undefined);
+): Promise<AdminStatus> {
   return apiFetch("/api/admin/status", {
     signal,
-    fetchImpl: impl,
+    fetchImpl: fetchImpl ?? (await mockFetch()),
     headers: { Authorization: `Bearer ${token}` },
-    parse: parseUsage,
+    parse: parseAdminStatus,
+  });
+}
+
+/** POST /api/admin/kill. Returns the new status; a locked switch stays on whatever is asked. */
+export async function setKillSwitch(token: string, on: boolean, fetchImpl?: typeof fetch): Promise<AdminStatus> {
+  return apiFetch("/api/admin/kill", {
+    method: "POST",
+    body: { on },
+    fetchImpl: fetchImpl ?? (await mockFetch()),
+    headers: { Authorization: `Bearer ${token}` },
+    parse: parseAdminStatus,
   });
 }
 
@@ -38,7 +46,7 @@ export const isNotFound = (err: unknown) => err instanceof ApiError && err.code 
 
 export interface AdminPollerOptions {
   token: string;
-  onData: (usage: UsagePayload, at: Date) => void;
+  onData: (usage: AdminStatus, at: Date) => void;
   /** Wrong or revoked token. Polling has stopped. */
   onNotFound: () => void;
   /** Anything else (network, 5xx, bad body). Polling continues unless the caller stops it. */

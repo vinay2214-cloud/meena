@@ -2,16 +2,17 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
-import { UsageWidget, type UsagePayload } from "@/components/admin/usage-widget";
+import { HealthCard, KillSwitchCard, LatencyCard } from "@/components/admin/status-panels";
+import { UsageWidget } from "@/components/admin/usage-widget";
 import { NotFoundView } from "@/components/shell/not-found-view";
 import { Button } from "@/components/ui/button";
-import { startAdminPoller } from "@/lib/admin";
+import { setKillSwitch, startAdminPoller, type AdminStatus } from "@/lib/admin";
 import { MOCK_MODE } from "@/lib/config";
 
 type Phase =
   | { kind: "enter"; message: string | null }
   | { kind: "checking" }
-  | { kind: "ready"; usage: UsagePayload; at: Date; stale: boolean }
+  | { kind: "ready"; status: AdminStatus; at: Date; stale: boolean }
   | { kind: "not-found" };
 
 const time = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -19,33 +20,37 @@ const time = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minut
 export const COULD_NOT_REACH = "I couldn't reach the server. Check the connection and try again.";
 
 /**
- * /admin (T11, S11 status). The ADMIN_TOKEN is typed in and kept in the poller's memory only:
- * no storage, cookie or URL. A wrong token shows the site's normal 404, like any unknown page.
+ * /admin (T11, S11). The ADMIN_TOKEN is typed in and kept in memory only (the poller and one
+ * ref, for the kill switch): no storage, cookie or URL. A wrong token shows the site's normal 404, like any unknown page.
  */
 export function AdminConsole() {
   const [phase, setPhase] = useState<Phase>({ kind: "enter", message: null });
   const poller = useRef<{ stop: () => void } | null>(null);
+  const token = useRef<string | null>(null);
   const id = useId();
 
   const stop = () => {
     poller.current?.stop();
     poller.current = null;
+    token.current = null;
   };
 
   useEffect(() => stop, []);
 
-  const start = (token: string) => {
+  const start = (value: string) => {
     stop();
+    token.current = value;
     setPhase({ kind: "checking" });
     let seen = false;
     poller.current = startAdminPoller({
-      token,
-      onData: (usage, at) => {
+      token: value,
+      onData: (status, at) => {
         seen = true;
-        setPhase({ kind: "ready", usage, at, stale: false });
+        setPhase({ kind: "ready", status, at, stale: false });
       },
       onNotFound: () => {
         poller.current = null;
+        token.current = null;
         setPhase({ kind: "not-found" });
       },
       onError: () => {
@@ -77,7 +82,19 @@ export function AdminConsole() {
             Forget token
           </Button>
         </div>
-        <UsageWidget usage={phase.usage} />
+        <KillSwitchCard
+          sw={phase.status.kill_switch}
+          onSet={async (on) => {
+            // A failure throws to the card, which keeps its dialog open with a message.
+            const status = await setKillSwitch(token.current ?? "", on);
+            setPhase({ kind: "ready", status, at: new Date(), stale: false });
+          }}
+        />
+        <UsageWidget usage={phase.status} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <LatencyCard latency={phase.status.latency} />
+          <HealthCard health={phase.status.health} />
+        </div>
         <p role="status" className="text-sm text-muted-foreground">
           {phase.stale
             ? `I couldn't refresh. Showing figures from ${time(phase.at)}; trying again every 30 seconds.`

@@ -125,6 +125,7 @@ for (const [schemaFile, outFile, constName] of [
   ["memory.schema.json", "memory.ts", "memorySchema"],
   ["text-session.schema.json", "text-session.ts", "textSessionSchema"],
   ["text-chat.schema.json", "text-chat.ts", "textChatSchema"],
+  ["admin-status.schema.json", "admin-status.ts", "adminStatusSchema"],
 ]) {
   const schema = JSON.parse(readFileSync(join(contractsDir, schemaFile), "utf8"));
   if (schema.type !== "object" || !schema.title) {
@@ -162,6 +163,7 @@ for (const [example, outFile, typeFile, typeName, constName] of [
   ["memory.example.json", "memory.example.ts", "memory", "MemorySnapshot", "memoryExample"],
   ["voice-token.example.json", "voice-token.example.ts", "voice-token", "VoiceToken", "voiceTokenExample"],
   ["text-session.example.json", "text-session.example.ts", "text-session", "TextSession", "textSessionExample"],
+  ["admin-status.example.json", "admin-status.example.ts", "admin-status", "AdminStatus", "adminStatusExample"],
 ]) {
   const value = JSON.parse(readFileSync(join(contractsDir, "examples", example), "utf8"));
   outputs.push([
