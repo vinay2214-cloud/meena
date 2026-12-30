@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/meena/report.schema.json",
+  "title": "CallReport",
+  "description": "200 response of GET /api/calls/{id}/report. Descriptive, never a grade: no score, letter or pass/fail. The server sets every band; the UI never computes one. It exists once call.completed is sent; before that the route is a 404.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "call_id", "scenario_id", "call_number", "duration_s", "outcome", "trust_start", "strength",
+    "try_differently", "reflection_question", "dimensions", "turns", "fact_checks", "promises",
+    "sms_preview"
+  ],
+  "properties": {
+    "call_id": {"type": "string", "description": "Twilio CallSid, or the text-twin session id."},
+    "scenario_id": {"type": "string"},
+    "call_number": {"type": "integer", "minimum": 1},
+    "duration_s": {"type": "integer", "minimum": 0},
+    "outcome": {
+      "enum": [
+        "AGREED_NEXT_STEP", "DEFERRED", "INFORMED_REFUSAL_RESPECTED", "ENDED_BY_MEENA",
+        "PAUSED", "TIMEOUT"
+      ]
+    },
+    "trust_start": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Trust before turn 1, after any memory modifier. First point of the sparkline. A simulation variable, not a grade."
+    },
+    "strength": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["text", "turns"],
+      "properties": {
+        "text": {"type": "string", "minLength": 1},
+        "turns": {"type": "array", "items": {"type": "integer", "minimum": 1}}
+      },
+      "description": "What went well. Null when no helpful behaviour was tagged, so none is invented."
+    },
+    "try_differently": {
+      "type": "array",
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "turns"],
+        "properties": {
+          "text": {"type": "string", "minLength": 1},
+          "turns": {"type": "array", "items": {"type": "integer", "minimum": 1}}
+        },
+        "description": "A behaviour and its effect, never one correct reply."
+      }
+    },
+    "reflection_question": {"type": "string", "minLength": 1},
+    "dimensions": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "description": "All four, in content/rubric.yaml order.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "band", "counts"],
+        "properties": {
+          "id": {
+            "enum": [
+              "exploring_concern", "permission_and_information", "decision_and_practicalities",
+              "closing_well"
+            ]
+          },
+          "band": {"enum": ["not_yet", "emerging", "consistent"]},
+          "counts": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [],
+            "properties": {
+              "OPEN_Q": {"type": "integer", "minimum": 1},
+              "REFLECT": {"type": "integer", "minimum": 1},
+              "AFFIRM": {"type": "integer", "minimum": 1},
+              "VALIDATE": {"type": "integer", "minimum": 1},
+              "ASK_PERMISSION": {"type": "integer", "minimum": 1},
+              "INFO_WITH_CONSENT": {"type": "integer", "minimum": 1},
+              "INFO_DUMP": {"type": "integer", "minimum": 1},
+              "ELICIT_DECISION_MAKERS": {"type": "integer", "minimum": 1},
+              "ADDRESS_PRACTICAL": {"type": "integer", "minimum": 1},
+              "RECOGNISE_REFUSAL": {"type": "integer", "minimum": 1},
+              "SAFETY_NET": {"type": "integer", "minimum": 1},
+              "FOUR_KEY_MESSAGES": {"type": "integer", "minimum": 1},
+              "LEFT_ALONE": {"type": "integer", "minimum": 1}
+            },
+            "description": "Tagged events in this dimension; codes with none are left out. LEFT_ALONE is set by code at the end of the call."
+          }
+        }
+      }
+    },
+    "turns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["idx", "role", "text", "interrupted", "trust", "events"],
+        "properties": {
+          "idx": {"type": "integer", "minimum": 1},
+          "role": {"enum": ["trainee", "meena"]},
+          "text": {"type": "string"},
+          "interrupted": {"type": "boolean"},
+          "trust": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Trust after this turn, or null when the turn did not change it."
+          },
+          "events": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["code", "delta"],
+              "properties": {
+                "code": {
+                  "enum": [
+                    "OPEN_Q", "AFFIRM", "REFLECT", "VALIDATE", "ASK_PERMISSION",
+                    "INFO_WITH_CONSENT", "CHECK_UNDERSTANDING", "ELICIT_DECISION_MAKERS",
+                    "ADDRESS_PRACTICAL", "RECOGNISE_REFUSAL", "SAFETY_NET", "FOUR_KEY_MESSAGES",
+                    "PRESSURE", "DISMISS_MYTH", "OVERPROMISE", "INFO_DUMP",
+                    "PRESUMPTIVE_OVERRIDE", "OUT_OF_SCOPE_ADVICE", "FACT_CONTRADICTION",
+                    "MEMORY_LAST_CALL_AGREED_OR_DEFERRED", "MEMORY_FELT_PRESSURED",
+                    "MEMORY_BROKEN_PROMISE"
+                  ]
+                },
+                "delta": {"type": "number"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "fact_checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["idx", "fact_id", "stance"],
+        "properties": {
+          "idx": {"type": "integer", "minimum": 1},
+          "fact_id": {"type": "string", "pattern": "^F[0-9]{2}$"},
+          "stance": {"enum": ["consistent", "contradicts", "unrelated"]}
+        }
+      }
+    },
+    "promises": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "status", "due_hint"],
+        "properties": {
+          "text": {"type": "string", "maxLength": 120},
+          "status": {"enum": ["open", "kept", "broken", "unknown"]},
+          "due_hint": {"type": ["string", "null"], "maxLength": 40}
+        }
+      }
+    },
+    "sms_preview": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["text", "sent"],
+      "properties": {"text": {"type": "string"}, "sent": {"type": "boolean"}},
+      "description": "What the text recap says, or would say while FEATURE_SMS_RECAP is off."
+    }
+  }
+}

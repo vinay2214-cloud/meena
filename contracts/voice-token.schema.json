@@ -26,7 +26,12 @@
       "type": "string",
       "pattern": "^[0-9a-f]{64}$",
       "description": "HMAC_SHA256(MEMORY_KEY, \"sse:\" + identity) as hex. Opens the event streams of calls made with this token (docs/02 section 12). Memory only on the client."
+    },
+    "browser_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}\\.[0-9a-f]{64}$",
+      "description": "Signed random ID that lets Meena remember this browser. Keep it in localStorage and send it as X-Browser-Id (docs/05 section 1); replace the stored one whenever this differs. Never logged or put in a URL."
     }
   },
-  "$comment": "stream_key is required since S2b, when the server started sending it."
+  "$comment": "stream_key is required since S2b. browser_id is optional until S9, when the server starts sending it."
 }
