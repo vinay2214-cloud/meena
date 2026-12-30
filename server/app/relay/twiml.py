@@ -2,24 +2,33 @@
 
 from twilio.twiml.voice_response import Connect, VoiceResponse
 
+from app.content import FixedLines
+from app.core.scenario import Scenario
+
 LANGUAGE = "en-IN"
 
 
-def relay_twiml(public_host: str, disclosure: str) -> str:
+def greeting(lines: FixedLines, scenario: Scenario) -> str:
+    """The disclosure, then Meena. One greeting, so her line can neither overtake it nor cut it."""
+    return f"{lines.disclosure} {scenario.opening_line}"
+
+
+def relay_twiml(public_host: str, lines: FixedLines, scenario: Scenario) -> str:
     """Connect the call to ConversationRelay; the disclosure plays first and in full."""
     connect = Connect(action=f"https://{public_host}/connect-action")
-    connect.conversation_relay(
+    noun = connect.conversation_relay(
         url=f"wss://{public_host}/ws/relay",
         language=LANGUAGE,
         tts_language=LANGUAGE,
         transcription_language=LANGUAGE,
-        welcome_greeting=disclosure,
+        welcome_greeting=greeting(lines, scenario),
         welcome_greeting_interruptible="none",
         interruptible="any",
         interrupt_sensitivity="medium",
         dtmf_detection=True,
         application_reconnect=True,
     )
+    noun.parameter(name="scenario", value=scenario.id)  # comes back in the setup message
     response = VoiceResponse()
     response.append(connect)
     return str(response)

@@ -1,29 +1,35 @@
-"""ConversationRelay WebSocket. Walking skeleton: answers each caller prompt with a fixed line.
+"""ConversationRelay WebSocket: carries one call between Twilio and its CallSession.
 
-The caller's words are never spoken back (AGENTS.md rule 5). S7 replaces this with Meena.
+Speaks what the session yields, reports interruptions to it, and watches the clocks: silence,
+and the call's time limit. The caller's words are never logged or spoken back.
 """
 
 import asyncio
 import json
 import logging
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from contextlib import aclosing
+from typing import Any
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.content import FixedLines
-from app.core.safety import is_safe, wants_pause
+from app.core.scenario import Scenario
+from app.core.session import CallSession
+from app.core.state_engine import EndReason
 from app.infra.logging import log_event
 from app.infra.settings import Settings
 from app.infra.twilio_signature import is_signed_handshake
+from app.relay.live_calls import LiveCall, scenario_or_default
+from app.relay.twiml import greeting
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 KNOWN_TYPES = frozenset({"setup", "prompt", "interrupt", "dtmf", "info", "error"})
-PAUSE = "pause"
-END_REASONS = frozenset({"time_limit", "idle", PAUSE})
 POLICY_VIOLATION = 1008
+PAUSE_DIGIT = "0"
 # After sending "end", how long to wait for Twilio to close the socket before closing it.
 END_GRACE_SECONDS = 5.0
 # A peer that stops reading must not hold the handler past its deadlines.
@@ -38,41 +44,25 @@ class InboundMessage(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     type: str
+    call_sid: str = Field(default="", alias="callSid")
+    custom_parameters: dict[str, Any] = Field(default={}, alias="customParameters")
     voice_prompt: str = Field(default="", alias="voicePrompt")
     last: bool = True
+    digit: str = ""
+    heard: str = Field(default="", alias="utteranceUntilInterrupt")
+    heard_ms: int = Field(default=0, alias="durationUntilInterruptMs")
 
 
-@dataclass(frozen=True)
-class Reply:
-    line: str | None  # what to speak; None stays quiet
-    caller_spoke: bool  # only real caller speech resets the idle timer
-    end: str | None = None  # end the session for this reason; /connect-action speaks the line
-
-
-def reply_to(raw: str, lines: FixedLines) -> Reply:
-    """Decide the response to one inbound message. Logs the message type, never its content."""
+def parse(raw: str) -> InboundMessage | None:
+    """None for a frame we cannot read. Logs the message type, never its content."""
     try:
         message = InboundMessage.model_validate_json(raw)
     except ValidationError:
         log_event(logger, "relay.malformed", level=logging.WARNING)
-        return Reply(lines.bad_line, caller_spoke=False)
+        return None
     kind = message.type if message.type in KNOWN_TYPES else "unknown"
     log_event(logger, "relay.message", type=kind)
-    if kind == "error":
-        return Reply(lines.system_trouble, caller_spoke=False)
-    if kind != "prompt":
-        return Reply(None, caller_spoke=False)
-    words = message.voice_prompt.strip()
-    if not message.last:
-        return Reply(None, caller_spoke=bool(words))
-    if not words:
-        return Reply(lines.bad_line, caller_spoke=False)
-    if wants_pause(words):
-        return Reply(None, caller_spoke=True, end=PAUSE)
-    if not is_safe(words):
-        log_event(logger, "safety.filter_trip", level=logging.WARNING)
-        return Reply(lines.bad_line, caller_spoke=True)
-    return Reply(lines.filler[0], caller_spoke=True)
+    return message
 
 
 async def _send(websocket: WebSocket, payload: dict[str, object]) -> None:
@@ -104,6 +94,138 @@ async def _end_session(websocket: WebSocket, reason: str) -> None:
             raise SendTimeoutError from stalled
 
 
+class Connection:
+    """One WebSocket serving one call."""
+
+    def __init__(
+        self, websocket: WebSocket, live: LiveCall, lines: FixedLines, idle_seconds: float
+    ) -> None:
+        self._ws = websocket
+        self._live = live
+        self._session = live.session
+        self._lines = lines
+        self._idle = idle_seconds
+        self._turn: asyncio.Task[None] | None = None
+        self._now = asyncio.get_running_loop().time
+
+    async def run(self, first: InboundMessage | None) -> None:
+        receive: asyncio.Future[Any] | None = None
+        try:
+            end = await self._handle(first)
+            while end is None:
+                receive = receive or asyncio.ensure_future(self._ws.receive())
+                waiting = {receive, self._turn} if self._turn else {receive}
+                timeout = max(0.0, self._next_wake() - self._now())
+                await asyncio.wait(waiting, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+                if self._turn and self._turn.done():
+                    await self._turn_done()
+                if receive.done():
+                    frame, receive = receive.result(), None
+                    if frame["type"] == "websocket.disconnect":
+                        return
+                    end = await self._handle(parse(frame.get("text") or ""))
+                end = end or await self._tick()
+            await self._cancel_turn()
+            self._session.finish(end)
+            if receive:
+                receive.cancel()
+                await asyncio.wait({receive})
+                if not receive.cancelled():
+                    return  # the caller hung up at the same moment
+            await _end_session(self._ws, end)
+        finally:
+            await self._cancel_turn()
+            if receive and not receive.done():
+                receive.cancel()
+
+    async def _handle(self, message: InboundMessage | None) -> EndReason | None:
+        """React to one frame. Returns a reason if the call must end now."""
+        if message is None:
+            await self._say(self._lines.bad_line)
+        elif message.type == "error":
+            await self._say(self._lines.system_trouble)
+        elif message.type == "dtmf" and message.digit == PAUSE_DIGIT:
+            return "pause"
+        elif message.type == "interrupt":
+            now = self._now()
+            if self._turn or self._live.speaking_until > now:
+                self._live.speaking_until = self._live.quiet_from = now
+            await self._cancel_turn()
+            self._session.interrupted(message.heard, message.heard_ms)
+        elif message.type == "prompt":
+            words = message.voice_prompt.strip()
+            if words:
+                self._live.caller_active(self._now())
+            if not message.last or self._session.ended:
+                return None
+            if not words:
+                await self._say(self._lines.bad_line)
+                return None
+            await self._cancel_turn()
+            self._turn = asyncio.create_task(self._answer(words))
+        return None
+
+    async def _answer(self, words: str) -> None:
+        spoke = False
+        async with aclosing(self._session.turn(words)) as speeches:
+            async for speech in speeches:
+                token = {"type": "text", "token": f"{speech.text} ", "last": False}
+                await _send(self._ws, token)
+                self._live.spoke(speech.text, self._now())
+                spoke = True
+        if spoke:
+            await _speak(self._ws, "")  # closes the talk cycle
+
+    async def _turn_done(self) -> None:
+        turn, self._turn = self._turn, None
+        self._live.quiet_from = max(self._now(), self._live.speaking_until)
+        try:
+            if turn:
+                turn.result()
+        except (WebSocketDisconnect, SendTimeoutError):
+            raise
+        except Exception:
+            logger.exception("relay.handler_error")
+            await self._say(self._lines.system_trouble)
+
+    async def _say(self, line: str) -> None:
+        """A fixed line, unless Meena is already answering."""
+        if self._turn is None and self._session.ended is None:
+            await _speak(self._ws, line)
+            self._live.spoke(line, self._now())
+
+    async def _cancel_turn(self) -> None:
+        turn, self._turn = self._turn, None
+        if turn:
+            turn.cancel()
+            await asyncio.wait({turn})
+
+    def _next_wake(self) -> float:
+        live, times = self._live, [self._live.deadline]
+        if self._turn is None:
+            times.append(live.quiet_from + self._idle)
+            if self._session.ended or not live.announced_listening:
+                times.append(live.speaking_until)
+        return min(times)
+
+    async def _tick(self) -> EndReason | None:
+        """Do what is due now. Returns a reason if the call must end."""
+        live, now = self._live, self._now()
+        if now >= live.deadline:
+            return "time_limit"
+        if self._turn is not None:
+            return None
+        if now >= live.speaking_until:
+            if self._session.ended:
+                return self._session.ended  # only now, so that her goodbye is not cut off
+            if not live.announced_listening:
+                live.announced_listening = True
+                self._session.listening()
+        if now >= live.quiet_from + self._idle:
+            return "idle"
+        return None
+
+
 @router.websocket("/ws/relay")
 async def relay(websocket: WebSocket) -> None:
     if not is_signed_handshake(websocket):
@@ -114,32 +236,31 @@ async def relay(websocket: WebSocket) -> None:
     await websocket.accept()
     settings: Settings = websocket.app.state.settings
     lines: FixedLines = websocket.app.state.lines
-    loop = asyncio.get_running_loop()
-    call_deadline = loop.time() + settings.max_call_seconds
-    idle_deadline = loop.time() + settings.relay_idle_seconds
+    new_session: Callable[[str, Scenario], CallSession] = websocket.app.state.new_session
+    scenarios: Mapping[str, Scenario] = websocket.app.state.scenarios
     try:
-        while True:
-            try:
-                async with asyncio.timeout_at(min(call_deadline, idle_deadline)):
-                    frame = await websocket.receive()
-            except TimeoutError:
-                reason = "time_limit" if loop.time() >= call_deadline else "idle"
-                await _end_session(websocket, reason)
-                break
-            if frame["type"] == "websocket.disconnect":
-                break
-            try:
-                reply = reply_to(frame.get("text") or "", lines)
-            except Exception:
-                logger.exception("relay.handler_error")
-                reply = Reply(lines.system_trouble, caller_spoke=False)
-            if reply.caller_spoke:
-                idle_deadline = loop.time() + settings.relay_idle_seconds
-            if reply.end is not None:
-                await _end_session(websocket, reply.end)
-                break
-            if reply.line is not None:
-                await _speak(websocket, reply.line)
+        try:
+            async with asyncio.timeout(settings.relay_idle_seconds):
+                frame = await websocket.receive()
+        except TimeoutError:
+            await _end_session(websocket, "idle")
+            return
+        if frame["type"] == "websocket.disconnect":
+            return
+        # Twilio sends setup first. Without one the call still works, but is not shown.
+        first = parse(frame.get("text") or "")
+        setup = first if first and first.type == "setup" else InboundMessage(type="setup")
+        scenario = scenario_or_default(scenarios, str(setup.custom_parameters.get("scenario")))
+        session = new_session(setup.call_sid, scenario)
+        now = asyncio.get_running_loop().time()
+        live = LiveCall(session, now=now, max_seconds=settings.max_call_seconds)
+        session.start()
+        live.spoke(greeting(lines, scenario), now)
+        live.quiet_from = live.speaking_until
+        try:
+            await Connection(websocket, live, lines, settings.relay_idle_seconds).run(first)
+        finally:
+            session.finish("caller_left")  # unless it already ended for another reason
     except (WebSocketDisconnect, SendTimeoutError):
         pass
     log_event(logger, "relay.closed")

@@ -6,6 +6,7 @@ from twilio.request_validator import RequestValidator
 
 from app.infra.settings import Settings
 from app.main import create_app
+from tests.fakes import SteadyLLM
 
 HOST = "meena.example.test"
 TOKEN = "test-auth-token"
@@ -33,7 +34,7 @@ def settings() -> Settings:
 
 @pytest.fixture
 def client(settings: Settings) -> Iterator[TestClient]:
-    with TestClient(create_app(settings)) as test_client:
+    with TestClient(create_app(settings, SteadyLLM())) as test_client:
         yield test_client
 
 

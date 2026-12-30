@@ -40,3 +40,13 @@ class FakeLLM:
 
     async def aclose(self) -> None:
         pass
+
+
+class SteadyLLM(FakeLLM):
+    """Never runs out: labels nothing, and always answers with the same words."""
+
+    REPLY = "I see."
+
+    async def stream(self, request: LLMRequest, *, timeout_s: float) -> AsyncGenerator[LLMReply]:
+        self.requests.append(request)
+        yield LLMReply('{"events": []}' if request.json_schema else self.REPLY)

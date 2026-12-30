@@ -1,7 +1,6 @@
 """Output filter and pause detection (docs/03 sections 8.4 and 9)."""
 
 import asyncio
-import logging
 from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import Any
@@ -11,7 +10,6 @@ import yaml
 
 from app.content import load_fixed_lines
 from app.core.safety import is_safe, safe_sentences, wants_pause
-from app.relay.ws_relay import reply_to
 
 CONTENT = Path(__file__).parents[2] / "content"
 LINES = load_fixed_lines()
@@ -202,10 +200,3 @@ def test_a_decimal_does_not_end_a_sentence() -> None:
 
 def test_an_empty_stream_gives_nothing() -> None:
     assert sentences() == sentences(" ", "\n") == []
-
-
-def test_relay_never_speaks_a_blocked_line_or_logs_it(caplog: pytest.LogCaptureFixture) -> None:
-    caplog.set_level(logging.INFO)
-    reply = reply_to('{"type": "prompt", "voicePrompt": "Give him 5 ml of syrup"}', LINES)
-    assert reply.line == LINES.bad_line and reply.caller_spoke
-    assert "safety.filter_trip" in caplog.messages and "syrup" not in caplog.text
