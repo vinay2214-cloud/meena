@@ -13,9 +13,12 @@ export const metadata: Metadata = {
 const REPO = "https://github.com/vinay2214-cloud/meena";
 
 // [name, use, planned]: planned items show a badge until FEATURES_LIVE (lib/launch.ts).
+// The browser call ran end to end on 30 Dec 2026 (token, /twiml, websocket, speech recognition,
+// clean end), so the Voice JavaScript SDK is not planned. Phone (PSTN) calls are untested, so
+// Programmable Voice, which answers the phone number, stays planned.
 const TWILIO = [
   ["Programmable Voice", "Answers the practice phone number and runs the call with TwiML.", true],
-  ["Voice JavaScript SDK", "Lets you call Meena from this browser over WebRTC.", true],
+  ["Voice JavaScript SDK", "Lets you call Meena from this browser over WebRTC.", false],
   ["ConversationRelay", "Turns speech into text and back, handles turn-taking, and lets you interrupt Meena.", true],
   ["Messaging", "A text recap after the call. A stretch goal, off by default; the recap is on the web.", true],
 ] as const;
