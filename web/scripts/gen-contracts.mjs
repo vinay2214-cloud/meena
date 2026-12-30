@@ -123,6 +123,8 @@ for (const [schemaFile, outFile, constName] of [
   ["voice-token.schema.json", "voice-token.ts", "voiceTokenSchema"],
   ["report.schema.json", "report.ts", "reportSchema"],
   ["memory.schema.json", "memory.ts", "memorySchema"],
+  ["text-session.schema.json", "text-session.ts", "textSessionSchema"],
+  ["text-chat.schema.json", "text-chat.ts", "textChatSchema"],
 ]) {
   const schema = JSON.parse(readFileSync(join(contractsDir, schemaFile), "utf8"));
   if (schema.type !== "object" || !schema.title) {
@@ -141,6 +143,7 @@ for (const [schemaFile, outFile, constName] of [
 // Mock replay fixtures: each NDJSON line kept verbatim so the app parses it like live data.
 for (const [example, outFile, constName] of [
   ["sse-stream.ndjson", "sse-stream.fixture.ts", "sseStreamFixture"],
+  ["text-chat.example.ndjson", "text-chat.fixture.ts", "textChatFixture"],
 ]) {
   const lines = readFileSync(join(contractsDir, "examples", example), "utf8")
     .split("\n")
@@ -158,6 +161,7 @@ for (const [example, outFile, typeFile, typeName, constName] of [
   ["report.example.json", "report.example.ts", "report", "CallReport", "reportExample"],
   ["memory.example.json", "memory.example.ts", "memory", "MemorySnapshot", "memoryExample"],
   ["voice-token.example.json", "voice-token.example.ts", "voice-token", "VoiceToken", "voiceTokenExample"],
+  ["text-session.example.json", "text-session.example.ts", "text-session", "TextSession", "textSessionExample"],
 ]) {
   const value = JSON.parse(readFileSync(join(contractsDir, "examples", example), "utf8"));
   outputs.push([
