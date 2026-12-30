@@ -1,14 +1,17 @@
 """One call, from the first line to the outcome. The only owner of turn order, state and history.
 
-Knows nothing about Twilio: the relay (S7c) and the text twin (S8) speak what turn() yields.
-Every step is also emitted as a contracts/sse-event.schema.json event.
+Knows nothing about Twilio: the relay (S7c) and the text twin (S8) speak what turn() yields and
+report interruptions. Every step is also emitted as a contracts/sse-event.schema.json event.
 """
 
+import asyncio
 import logging
 import time
 from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import aclosing
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Literal
 
 from app.content import FixedLines
 from app.contracts_models import SSE_EVENT, FactCheck, Outcome, SseEvent
@@ -23,7 +26,16 @@ from app.llm.base import Message
 
 logger = logging.getLogger(__name__)
 
+# docs/02 section 4: a filler by 700 ms, and never more than 1.2 s unsaid after that.
+FILLER_AFTER_S = 0.7
+FILLER_GAP_S = 1.2
 MAX_ERRORS_IN_A_ROW = 3
+
+
+@dataclass(frozen=True)
+class Speech:
+    text: str
+    kind: Literal["filler", "reply"]
 
 
 class CallSession:
@@ -56,6 +68,8 @@ class CallSession:
         self._clock = clock
         self._started = clock()
         self._idx = -1  # last turn number used
+        self._unscored = ""  # words of a turn cancelled before they were scored
+        self._can_cut: int | None = None  # turn number of the reply an interruption would cut
         self._errors = 0  # replies in a row that failed
 
     def start(self) -> None:
@@ -77,26 +91,69 @@ class CallSession:
         if self.ended is None and self.outcome is None:
             self._emit_state("listening")
 
-    async def turn(self, text: str) -> AsyncGenerator[str]:
-        """What to say to one trainee turn, a sentence at a time. Then check `ended`."""
+    async def turn(self, text: str) -> AsyncGenerator[Speech]:
+        """What to say to one trainee turn, as it is ready. Then check `ended`.
+
+        Close or cancel this before the next turn starts; both stop the model calls.
+        """
         started = self._clock()
+        self._can_cut = None
         said: list[str] = []
         latency_ms = 0
-        async with aclosing(self._reply(text)) as replies:
-            async for line in replies:
-                if not said:
-                    latency_ms = round((self._clock() - started) * 1000)
-                    self._idx += 1
-                    self._emit_state("speaking")
-                if line.source == "filter_trip":
-                    self._flag("filter_trip")
-                said.append(line.text)
-                delta = line.text if len(said) == 1 else f" {line.text}"
-                self._emit("turn.meena.delta", {"idx": self._idx, "text_delta": delta})
-                yield line.text
+        fillers = self._fillers()
+        filler_used = False
+        try:
+            async with aclosing(self._reply(text)) as replies:
+                while True:
+                    # A task, so that waiting for a filler does not cancel the model.
+                    step = asyncio.ensure_future(anext(replies, None))
+                    try:
+                        wait = FILLER_GAP_S if filler_used else FILLER_AFTER_S
+                        while not said and not (await asyncio.wait({step}, timeout=wait))[0]:
+                            if not fillers:
+                                break
+                            filler_used, wait = True, FILLER_GAP_S
+                            yield Speech(fillers.pop(0), "filler")
+                        line = await step
+                    finally:
+                        if not step.done():
+                            step.cancel()
+                            await asyncio.wait({step})
+                    if line is None:
+                        break
+                    if not said:
+                        latency_ms = round((self._clock() - started) * 1000)
+                        self._idx += 1
+                        self._can_cut = self._idx
+                        self._emit_state("speaking")
+                    if line.source == "filter_trip":
+                        self._flag("filter_trip")
+                    said.append(line.text)
+                    delta = line.text if len(said) == 1 else f" {line.text}"
+                    self._emit("turn.meena.delta", {"idx": self._idx, "text_delta": delta})
+                    yield Speech(line.text, "reply")
+        finally:
+            if said:  # also when cancelled: she remembers what she had started to say
+                self.history.append(Message("assistant", " ".join(said)))
         if said:
-            self.history.append(Message("assistant", " ".join(said)))
-            self._emit_completed(" ".join(said), latency_ms, filler_used=False)
+            self._emit_completed(" ".join(said), latency_ms, filler_used)
+
+    def interrupted(self, heard: str, duration_ms: int) -> None:
+        """The trainee spoke over her: remember only what was heard. Cancel turn() first."""
+        if self._can_cut is None:
+            return  # only a filler, a fixed line or an earlier reply was playing
+        idx, self._can_cut = self._can_cut, None
+        self.history.pop()
+        if heard.strip():
+            self.history.append(Message("assistant", heard.strip()))
+        self._emit(
+            "turn.interrupted",
+            {
+                "idx": idx,
+                "truncated_text": heard.strip(),
+                "duration_until_interrupt_ms": max(0, duration_ms),
+            },
+        )
 
     def finish(self, end: EndReason) -> Outcome:
         """Label the call and tell the console. Safe to call again; the first reason stands."""
@@ -133,13 +190,18 @@ class CallSession:
                 self.ended = "meena_ended"
         except Exception:
             logger.exception("session.turn_error")
+            self._unscored = ""  # answered below, so not part of the next turn
             if not self._failed():
                 yield Line(self._lines.bad_line, "error")
 
     async def _score(self, text: str) -> TurnResult | None:
         """Apply the turn to the state; None when the trainee asked to pause."""
-        self._idx += 1
-        self._emit("turn.user", {"idx": self._idx, "text": text, "lang": self._lang})
+        if not self._unscored:
+            self._idx += 1
+        # A turn cut off before scoring was the start of this one: score them together, once.
+        said = f"{self._unscored} {text}".strip()
+        self._unscored = said
+        self._emit("turn.user", {"idx": self._idx, "text": said, "lang": self._lang})
         if wants_pause(text):
             self._pause()
             return None
@@ -150,13 +212,14 @@ class CallSession:
             self.state.stance,
             last.text if last and last.role == "assistant" else "",
         )
-        tagging = await self._tagger.tag(text, context)
+        tagging = await self._tagger.tag(said, context)
         if tagging.tags.safety.pause_request:
             self._pause()
             return None
         result = apply_turn(self.state, tagging.tags, self._rubric)
         self.state = result.state
-        self.history.append(Message("user", text))
+        self._unscored = ""
+        self.history.append(Message("user", said))
         checks = [FactCheck(fact_id=c.fact_id, stance=c.stance) for c in tagging.tags.fact_claims]
         self._emit(
             "turn.tags",
@@ -183,6 +246,11 @@ class CallSession:
         if self._errors >= MAX_ERRORS_IN_A_ROW:
             self.ended = "error"
         return self.ended == "error"
+
+    def _fillers(self) -> list[str]:
+        """Each at most once per turn, starting with a different one each time."""
+        start = self.state.turn % len(self._lines.filler)
+        return [*self._lines.filler[start:], *self._lines.filler[:start]]
 
     def _emit_state(self, state: str) -> None:
         self._emit("state.changed", {"state": state})
