@@ -12,13 +12,12 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app.content import FixedLines
-from app.core.safety import is_safe, safe_sentences
+from app.core.safety import safe_sentences
 from app.core.scenario import Scenario
 from app.core.state_engine import CallState, Directive
 from app.llm.base import LLMClient, LLMError, LLMRequest, Message
 from app.memory.base import MemorySnapshot
 
-MAX_SENTENCES = 2
 MAX_OUTPUT_TOKENS = 120
 HISTORY_MESSAGES = 12
 TEMPERATURE = 0.7
@@ -58,8 +57,6 @@ SCENARIO: {scenario}
 {memory}STATE: {state}
 DIRECTIVE: {directive}"""
 
-_STAGE_DIRECTION = re.compile(r"\*[^*]*\*|\([^)]*\)|\[[^\]]*\]")
-
 Source = Literal["model", "filter_trip", "error"]
 
 
@@ -91,27 +88,20 @@ class Persona:
         # "Can you say that again?" just before hanging up would be wrong.
         fallback = self._lines.time_close if directive == "end_call" else self._lines.bad_line
         request = build_request(scenario, state, directive, history, memory)
-        spoken = 0
-        failed = False
+        spoke = False
         async with aclosing(self._llm.stream(request, timeout_s=self._timeout_s)) as replies:
-            pieces = (piece.text async for piece in replies)
-            async with aclosing(pieces), aclosing(safe_sentences(pieces)) as sentences:
-                try:
-                    async for sentence, safe in sentences:
-                        words = " ".join(_STAGE_DIRECTION.sub("", sentence).split())
-                        # Checked again: removing a stage direction can join two halves of a word.
-                        if not safe or not is_safe(words):
+            try:
+                sentences = safe_sentences(piece.text async for piece in replies)
+                async with aclosing(sentences):
+                    async for words, safe in sentences:
+                        if not safe:
                             yield Line(fallback, "filter_trip")
                             return
-                        if not any(c.isalnum() for c in words):
-                            continue  # "..." would be silence
                         yield Line(words, "model")
-                        spoken += 1
-                        if spoken == MAX_SENTENCES:
-                            return
-                except LLMError:
-                    failed = True
-        if failed or not spoken:
+                        spoke = True
+            except LLMError:
+                spoke = False
+        if not spoke:
             yield Line(fallback, "error")
 
 

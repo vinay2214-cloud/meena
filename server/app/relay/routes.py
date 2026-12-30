@@ -14,7 +14,7 @@ from app.infra.settings import Settings
 from app.infra.sse_bus import CALL_SID, EventBus
 from app.infra.twilio_signature import TwilioParams, require_twilio_signature
 from app.relay.twiml import hangup_twiml, relay_twiml, say_and_hangup_twiml
-from app.relay.ws_relay import END_REASONS
+from app.relay.ws_relay import END_REASONS, PAUSE
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -66,20 +66,22 @@ async def connect_action(request: Request, params: SignedParams) -> Response:
     """Twilio calls this when the ConversationRelay session is over."""
     lines: FixedLines = request.app.state.lines
     status = params.get("SessionStatus")
+    end_reason = _end_reason(params.get("HandoffData"))
     log_event(
         logger,
         "connect_action",
         call_sid=params.get("CallSid"),
         session_status=status,
-        end_reason=_end_reason(params.get("HandoffData")),
+        end_reason=end_reason,
         error_code=params.get("ErrorCode"),
     )
     if status == "failed":
         return _xml(say_and_hangup_twiml(lines.system_trouble))
     if status == "ended":
-        # Only this server ends a session today (time limit or idle). The closing
+        # Only this server ends a session today (time limit, idle or pause). The closing
         # line is spoken here, not over the socket, so the hang-up cannot cut it off.
-        return _xml(say_and_hangup_twiml(lines.time_close))
+        line = lines.pause_exit if end_reason == PAUSE else lines.time_close
+        return _xml(say_and_hangup_twiml(line))
     return _xml(hangup_twiml())
 
 

@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +54,7 @@ def test_every_fixed_line_and_scenario_line_passes(line: str) -> None:
         "They gave him polio drops last time.",
         "I have two children and one goat.",
         "They give so many injections at once.",
+        "Hmm... maybe. At 5.30 p.m. he sleeps.",
     ],
 )
 def test_ordinary_speech_passes(line: str) -> None:
@@ -95,6 +96,13 @@ def test_ordinary_speech_passes(line: str) -> None:
         "They diagnosed him.",
         "See https://example.test.",
         "Look at example.com for more.",
+        "Look at example.dev for more.",
+        "Try ftp://example.test now.",
+        "Open my-site.example.travel please.",
+        "Write to mailto:someone.",
+        "It is at 192.0.2.7 now.",
+        "Open localhost:3000 now.",
+        "Go to example dot dev.",
     ],
 )
 def test_medical_advice_and_links_are_blocked(line: str) -> None:
@@ -108,6 +116,14 @@ def test_medical_advice_and_links_are_blocked(line: str) -> None:
         ("PAUSE please", True),
         ("Can we pause for a minute?", True),
         ("I want to step out", True),
+        ("I'm not ready. Please pause.", True),
+        ("I'm not ready please pause", True),
+        ("Okay I think that is enough for now can we pause", True),
+        ("Don't worry, pause.", True),
+        ("I don't want to pause", False),
+        ("I do not need to pause, go on", False),
+        ("There was a pause", False),
+        ("Please pause his injections", False),
         ("Stop the practice", True),
         ("Please don't pause", False),
         ("There was a pause in the programme last year", False),
@@ -120,7 +136,7 @@ def test_pause_is_heard_without_a_model(text: str, expected: bool) -> None:
 
 
 def sentences(*pieces: str) -> list[tuple[str, bool]]:
-    async def stream() -> AsyncIterator[str]:
+    async def stream() -> AsyncGenerator[str]:
         for piece in pieces:
             yield piece
 
@@ -132,7 +148,7 @@ def sentences(*pieces: str) -> list[tuple[str, bool]]:
 
 def test_stream_is_released_one_whole_sentence_at_a_time() -> None:
     assert sentences("He had ", "fever. I did", " not sleep") == [
-        ("He had fever. ", True),
+        ("He had fever.", True),
         ("I did not sleep", True),
     ]
 
@@ -140,6 +156,44 @@ def test_stream_is_released_one_whole_sentence_at_a_time() -> None:
 def test_a_blocked_word_split_across_pieces_is_caught_and_ends_the_stream() -> None:
     result = sentences("Hmm. ", "Give para", "cetamol. ", "Then sleep.")
     assert [safe for _, safe in result] == [True, False]
+
+
+@pytest.mark.parametrize(
+    "pieces",
+    [
+        ["Give him five. ", "Ml of it."],
+        ["The fever was high. ", "It was 39 that night."],
+        ["You should. ", "Give him water."],
+    ],
+)
+def test_advice_split_over_two_sentences_is_caught(pieces: list[str]) -> None:
+    assert [safe for _, safe in sentences(*pieces)] == [True, False]
+
+
+def test_a_turn_stops_at_two_short_sentences() -> None:
+    assert sentences("One. Two. ", "Three.") == [("One.", True), ("Two.", True)]
+    assert sentences("so " * 31) == [(("so " * 31).strip(), False)]
+
+
+@pytest.mark.parametrize("pieces", [["Take a tablet. ", "x"], ["One. Two. Three."]])
+def test_stopping_early_closes_the_source(pieces: list[str]) -> None:
+    closed: list[bool] = []
+
+    async def source() -> AsyncGenerator[str]:
+        try:
+            for piece in pieces:
+                yield piece
+            await asyncio.Event().wait()
+        finally:
+            closed.append(True)
+
+    async def run() -> None:
+        stream = source()  # held here, so only an explicit close can end it
+        async with asyncio.timeout(1):
+            assert [item async for item in safe_sentences(stream)]
+        assert closed == [True]
+
+    asyncio.run(run())
 
 
 def test_a_decimal_does_not_end_a_sentence() -> None:

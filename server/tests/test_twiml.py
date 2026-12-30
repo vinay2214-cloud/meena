@@ -58,3 +58,9 @@ def test_server_ended_session_speaks_closing_line(client: TestClient, sign: Sign
         root = _post(client, sign, "/connect-action", SessionStatus="ended", HandoffData=handoff)
         assert [child.tag for child in root] == ["Say", "Hangup"]
         assert root[0].text == LINES.time_close
+
+
+def test_connect_action_speaks_the_pause_line_after_a_pause(client: TestClient, sign: Sign) -> None:
+    handoff = '{"reason": "pause"}'
+    root = _post(client, sign, "/connect-action", SessionStatus="ended", HandoffData=handoff)
+    assert root[0].text == LINES.pause_exit and root[1].tag == "Hangup"

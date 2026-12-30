@@ -12,7 +12,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.content import FixedLines
-from app.core.safety import is_safe
+from app.core.safety import is_safe, wants_pause
 from app.infra.logging import log_event
 from app.infra.settings import Settings
 from app.infra.twilio_signature import is_signed_handshake
@@ -21,7 +21,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 KNOWN_TYPES = frozenset({"setup", "prompt", "interrupt", "dtmf", "info", "error"})
-END_REASONS = frozenset({"time_limit", "idle"})
+PAUSE = "pause"
+END_REASONS = frozenset({"time_limit", "idle", PAUSE})
 POLICY_VIOLATION = 1008
 # After sending "end", how long to wait for Twilio to close the socket before closing it.
 END_GRACE_SECONDS = 5.0
@@ -45,6 +46,7 @@ class InboundMessage(BaseModel):
 class Reply:
     line: str | None  # what to speak; None stays quiet
     caller_spoke: bool  # only real caller speech resets the idle timer
+    end: str | None = None  # end the session for this reason; /connect-action speaks the line
 
 
 def reply_to(raw: str, lines: FixedLines) -> Reply:
@@ -65,6 +67,8 @@ def reply_to(raw: str, lines: FixedLines) -> Reply:
         return Reply(None, caller_spoke=bool(words))
     if not words:
         return Reply(lines.bad_line, caller_spoke=False)
+    if wants_pause(words):
+        return Reply(None, caller_spoke=True, end=PAUSE)
     if not is_safe(words):
         log_event(logger, "safety.filter_trip", level=logging.WARNING)
         return Reply(lines.bad_line, caller_spoke=True)
@@ -131,6 +135,9 @@ async def relay(websocket: WebSocket) -> None:
                 reply = Reply(lines.system_trouble, caller_spoke=False)
             if reply.caller_spoke:
                 idle_deadline = loop.time() + settings.relay_idle_seconds
+            if reply.end is not None:
+                await _end_session(websocket, reply.end)
+                break
             if reply.line is not None:
                 await _speak(websocket, reply.line)
     except (WebSocketDisconnect, SendTimeoutError):

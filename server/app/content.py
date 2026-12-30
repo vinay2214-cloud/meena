@@ -13,6 +13,7 @@ class FixedLines(BaseModel):
 
     disclosure: str = Field(min_length=1)
     bad_line: str = Field(min_length=1)
+    pause_exit: str = Field(min_length=1)
     system_trouble: str = Field(min_length=1)
     demo_busy: str = Field(min_length=1)
     time_close: str = Field(min_length=1)
