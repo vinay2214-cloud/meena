@@ -18,7 +18,7 @@ function Heading({ id, children }: { id: string; children: string }) {
 }
 
 /** Right-hand column of the judge console (UI spec §4.1): transcript, then trust, events, facts. */
-export function LivePanel({ state }: { state: CallSessionState }) {
+export function LivePanel({ state, composer }: { state: CallSessionState; composer?: React.ReactNode }) {
   const tagged = latestTagged(state.turns);
   const latency = latencyStats(state.turns);
 
@@ -26,6 +26,8 @@ export function LivePanel({ state }: { state: CallSessionState }) {
     <TooltipProvider>
       {/* Fixed height so a growing transcript never shifts the page (UI spec §9). */}
       <Transcript turns={state.turns} lang={state.lang} className="h-72 lg:h-96" />
+      {/* The text twin's reply box, kept next to the conversation it answers. */}
+      {composer}
 
       <div className="mt-4 flex flex-col gap-5 border-t pt-4">
         <TrustMeter trust={state.trust} />

@@ -23,19 +23,6 @@ export async function checkA11y(page: Page, testInfo: TestInfo, state: string) {
   expect(summary, `axe violations in state "${state}"`).toEqual([]);
 }
 
-/**
- * Routes the nav or console already links to but that are not built yet. Next.js prefetches
- * them and logs a 404. Remove each entry in the PR that adds the page.
- */
-const NOT_BUILT_YET = [
-  "/text", // T12
-];
-
-const isNotBuiltYet = (url: string) => {
-  const { pathname } = new URL(url);
-  return NOT_BUILT_YET.some((p) => (p.endsWith("/") ? pathname.startsWith(p) : pathname === p));
-};
-
 /** Collects console errors and uncaught exceptions; each test asserts there are none. */
 export const test = base.extend<{ pageErrors: string[] }>({
   pageErrors: async ({ page }, provide) => {
@@ -44,7 +31,6 @@ export const test = base.extend<{ pageErrors: string[] }>({
     page.on("console", (msg) => {
       if (msg.type() !== "error") return;
       const url = msg.location().url;
-      if (url && msg.text().includes("404") && isNotBuiltYet(url)) return;
       errors.push(`${msg.text()}${url ? ` (${url})` : ""}`);
     });
     await provide(errors);
