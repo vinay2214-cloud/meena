@@ -29,8 +29,6 @@ function Card({ id, title, children }: { id: string; title: string; children: Re
 
 export const KILL_ERROR = "I couldn't change the switch. Nothing was changed. Try again.";
 
-// Destructive buttons use an outline in dark mode: the tinted fill is below 4.5:1 there (#29).
-
 /** UI spec §4.7: big, red, with a confirm. A switch locked by the KILL_SWITCH env var can't be turned off here. */
 export function KillSwitchCard({
   sw,
@@ -68,7 +66,7 @@ export function KillSwitchCard({
         <Button
           size="lg"
           variant={sw.on ? "outline" : "destructive"}
-          className={cn("mt-3", !sw.on && "dark:border-destructive/50 dark:bg-transparent")}
+          className="mt-3"
           onClick={() => setOpen(true)}
         >
           <Power aria-hidden="true" />
@@ -99,7 +97,6 @@ export function KillSwitchCard({
             <Button
               variant={next ? "destructive" : "default"}
               size="lg"
-              className={cn(next && "dark:border-destructive/50 dark:bg-transparent")}
               disabled={busy}
               onClick={() => void confirm()}
             >

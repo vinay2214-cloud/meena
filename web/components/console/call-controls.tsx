@@ -93,8 +93,8 @@ export function CallControls({ controls, muted, onMute, onPause, onEnd, classNam
       <Button
         variant="destructive"
         size="lg"
-        // Dark: the tinted fill drops red text to 4.4:1; an outline keeps it at 5.9:1 or more.
-        className="h-11 flex-1 sm:flex-none dark:border-destructive/50 dark:bg-transparent"
+        // Dark mode's outline (not a tinted fill) comes from the destructive variant (#29).
+        className="h-11 flex-1 sm:flex-none"
         aria-keyshortcuts="Escape"
         disabled={!controls.end}
         onClick={onEnd}

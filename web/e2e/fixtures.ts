@@ -5,10 +5,14 @@ import { expect, test as base, type Page, type TestInfo } from "@playwright/test
 export const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"];
 
 /**
- * Fails the test on any axe violation and attaches a full-page screenshot, so the HTML report
+ * Fails the test on any axe violation or sideways scroll, and attaches a full-page screenshot, so the HTML report
  * holds the 3 viewports × light/dark set for visual review (docs/04 §9).
  */
 export async function checkA11y(page: Page, testInfo: TestInfo, state: string) {
+  // Mobile width: nothing may scroll sideways (390 px is the narrowest QA viewport, docs/04 §9).
+  // clientWidth, not innerWidth: mobile emulation widens innerWidth to fit overflowing content.
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow, `horizontal overflow in state "${state}"`).toBeLessThanOrEqual(0);
   await testInfo.attach(`${state}.png`, {
     body: await page.screenshot({ fullPage: true, animations: "disabled" }),
     contentType: "image/png",
