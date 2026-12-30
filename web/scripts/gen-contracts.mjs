@@ -122,6 +122,7 @@ for (const [schemaFile, outFile, constName] of [
   ["turn-tags.schema.json", "turn-tags.ts", null],
   ["voice-token.schema.json", "voice-token.ts", "voiceTokenSchema"],
   ["report.schema.json", "report.ts", "reportSchema"],
+  ["memory.schema.json", "memory.ts", "memorySchema"],
 ]) {
   const schema = JSON.parse(readFileSync(join(contractsDir, schemaFile), "utf8"));
   if (schema.type !== "object" || !schema.title) {
@@ -155,6 +156,7 @@ for (const [example, outFile, constName] of [
 // each: they are data, checked by tsc and `pnpm check:contracts`, not code to review.
 for (const [example, outFile, typeFile, typeName, constName] of [
   ["report.example.json", "report.example.ts", "report", "CallReport", "reportExample"],
+  ["memory.example.json", "memory.example.ts", "memory", "MemorySnapshot", "memoryExample"],
 ]) {
   const value = JSON.parse(readFileSync(join(contractsDir, "examples", example), "utf8"));
   outputs.push([

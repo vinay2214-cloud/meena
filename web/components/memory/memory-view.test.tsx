@@ -36,4 +36,13 @@ describe("MemoryDetails", () => {
     expect(out).toContain("No promises yet.");
     expect(out).toContain("Nothing yet.");
   });
+
+  it("lists each past call with its trust, and leaves the section out with no history", () => {
+    const out = html();
+    expect(out).toContain("Trust across calls");
+    expect(out).toContain("Meena ended the call");
+    expect(out).toMatch(/trust <span[^>]*>30<\/span> to <span[^>]*>8<\/span>/);
+    expect(out).toContain("<polyline");
+    expect(html({ ...MOCK_MEMORY, trust_history: [] })).not.toContain("Trust across calls");
+  });
 });
