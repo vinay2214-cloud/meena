@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+import socket
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Any, cast
@@ -114,6 +115,70 @@ def test_every_failure_is_an_llm_error_without_provider_text(
     with pytest.raises(LLMError) as caught:
         asyncio.run(run())
     assert caught.value.reason == str(caught.value) == reason
+
+
+META = {"prompt_token_count": 9, "candidates_token_count": 0, "thoughts_token_count": 2}
+
+
+@pytest.mark.parametrize("call", [generate, collect])
+@pytest.mark.parametrize(
+    "steps",
+    [
+        [piece(None, "MAX_TOKENS", usage_metadata=META)],
+        [piece("Take ", "SAFETY", usage_metadata=META)],
+        [piece(None, prompt_feedback={"block_reason": "SAFETY"}, usage_metadata=META)],
+    ],
+)
+def test_empty_and_blocked_replies_still_report_their_tokens(
+    call: Callable[[LLMClient], Awaitable[object]], steps: list[Any]
+) -> None:
+    async def run() -> None:
+        await call(gemini(*steps)[0])
+
+    with pytest.raises(LLMError) as caught:
+        asyncio.run(run())
+    assert caught.value.usage == Usage(9, 2)
+
+
+@pytest.mark.parametrize("last", [HANG, SDK_ERROR, piece("Take ", "SAFETY")])
+def test_a_stream_that_breaks_reports_the_tokens_seen_so_far(last: Any) -> None:
+    client, _ = gemini(piece("He had ", usage_metadata=META), last)
+    with pytest.raises(LLMError) as caught:
+        asyncio.run(collect(client, 0.02))
+    assert caught.value.usage == Usage(9, 2)
+
+
+@pytest.mark.parametrize("call", [generate, collect])
+def test_the_sdk_may_not_send_follow_up_requests(
+    call: Callable[[LLMClient], Awaitable[object]],
+) -> None:
+    client, sdk = gemini(piece("Yes.", "STOP"))
+
+    async def run() -> None:
+        await call(client)
+
+    asyncio.run(run())
+    assert sdk.kwargs["config"].automatic_continuation is False
+
+
+# The SDK's own aiohttp session class; our strict settings would fail the request on it.
+@pytest.mark.filterwarnings("ignore:Inheritance class AiohttpClientSession:DeprecationWarning")
+def test_a_refused_connection_fails_fast(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The real SDK against a closed local port; nothing leaves the machine."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    monkeypatch.setenv("GOOGLE_GEMINI_BASE_URL", f"http://127.0.0.1:{port}")
+
+    async def run() -> None:
+        client = create_llm_client(Settings.from_env(ENV))
+        try:
+            await generate(client, 0.9)
+        finally:
+            await client.aclose()
+
+    with pytest.raises(LLMError, match="unavailable"):  # "timeout" means the SDK was waiting
+        asyncio.run(run())
 
 
 def test_a_stall_mid_stream_times_out_after_the_first_piece() -> None:

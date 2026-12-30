@@ -12,15 +12,25 @@ Role = Literal["user", "assistant"]
 Failure = Literal["timeout", "unavailable", "blocked", "empty"]
 
 
+@dataclass(frozen=True)
+class Usage:
+    """Billed tokens; output includes any thinking tokens."""
+
+    input_tokens: int
+    output_tokens: int
+
+
 class LLMError(Exception):
     """The only exception an LLMClient raises, so callers have one path to a fixed line.
 
-    Carries a reason and nothing else: provider errors can quote the prompt.
+    Carries a reason and the tokens billed so far, if known. Never provider text, which can
+    quote the prompt.
     """
 
-    def __init__(self, reason: Failure) -> None:
+    def __init__(self, reason: Failure, usage: Usage | None = None) -> None:
         super().__init__(reason)
         self.reason: Failure = reason
+        self.usage = usage
 
 
 @dataclass(frozen=True)
@@ -36,14 +46,6 @@ class LLMRequest:
     max_output_tokens: int
     temperature: float = 0.0
     json_schema: Mapping[str, Any] | None = None  # ask for JSON; the caller still validates
-
-
-@dataclass(frozen=True)
-class Usage:
-    """Billed tokens; output includes any thinking tokens."""
-
-    input_tokens: int
-    output_tokens: int
 
 
 @dataclass(frozen=True)

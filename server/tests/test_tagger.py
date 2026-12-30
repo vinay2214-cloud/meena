@@ -10,7 +10,7 @@ import pytest
 from app.contracts_models import FactClaim, TaggerCode, TurnTags
 from app.core.facts import known_claims, load_facts
 from app.core.tagger import CODE_MEANINGS, Tagger, Tagging, TurnContext
-from app.llm.base import LLMError, LLMReply, LLMRequest
+from app.llm.base import LLMError, LLMReply, LLMRequest, Usage
 from app.llm.gemini_client import _supported
 from tests.fakes import HANG, FakeLLM
 
@@ -114,6 +114,19 @@ def test_the_retry_waits_and_a_slow_failure_is_not_retried() -> None:
     assert len(fast.times) == 2 and fast.times[1] - fast.times[0] >= 0.06 + 0.09
     tag(slow, deadline_s=0.1)
     assert len(slow.times) == 1
+
+
+def test_tokens_of_failed_tries_are_counted() -> None:
+    failed = LLMError("blocked", Usage(100, 7))
+    assert tag(FakeLLM([failed], [failed])) == Tagging(EMPTY, ok=False, usage=Usage(200, 14))
+    result = tag(FakeLLM([LLMError("empty", Usage(100, 7))], reply(events=[event()])))
+    assert result.ok and result.usage == Usage(100, 7)
+
+
+def test_output_is_capped_as_docs_02_says() -> None:
+    llm = FakeLLM(reply())
+    tag(llm)
+    assert llm.requests[0].max_output_tokens == 300
 
 
 def test_a_hanging_model_ends_at_the_deadline_without_a_retry() -> None:

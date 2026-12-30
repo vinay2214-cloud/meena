@@ -18,7 +18,7 @@ _UNSUPPORTED = {"default", "maxLength", "minLength", "pattern"}
 
 class GeminiClient:
     """Timeouts use asyncio, not HttpOptions.timeout, so they also bound connecting and
-    streaming gaps. The SDK does not retry unless told to; the caller decides on retries.
+    streaming gaps. The factory turns the SDK's own retries off; the caller decides on them.
     """
 
     def __init__(self, client: genai.Client, model: str) -> None:
@@ -35,12 +35,13 @@ class GeminiClient:
         except Exception as exc:
             raise _as_llm_error(exc) from exc
         if not reply.text.strip():
-            raise LLMError("empty")
+            raise LLMError("empty", reply.usage)
         return reply
 
     async def stream(self, request: LLMRequest, *, timeout_s: float) -> AsyncGenerator[LLMReply]:
         pieces: AsyncIterator[types.GenerateContentResponse] | None = None
         spoke = False
+        usage: Usage | None = None  # the latest running total
         try:
             async with asyncio.timeout(timeout_s):
                 pieces = await self._client.aio.models.generate_content_stream(
@@ -48,13 +49,14 @@ class GeminiClient:
                 )
             while (response := await next_piece(pieces, timeout_s)) is not None:
                 reply = _reply(response)
+                usage = reply.usage or usage
                 spoke = spoke or bool(reply.text.strip())
                 if reply.text or reply.usage:
                     yield reply
             if not spoke:
                 raise LLMError("empty")
         except Exception as exc:
-            raise _as_llm_error(exc) from exc
+            raise _as_llm_error(exc, usage) from exc
         finally:
             # Runs on barge-in cancellation too, so the provider stops generating.
             if isinstance(pieces, AsyncGenerator):
@@ -77,6 +79,8 @@ def _config(request: LLMRequest) -> types.GenerateContentConfig:
         system_instruction=request.system,
         temperature=request.temperature,
         max_output_tokens=request.max_output_tokens,
+        # On by default, it would send, and bill, further requests past our cap and deadline.
+        automatic_continuation=False,
         response_mime_type=None if schema is None else "application/json",
         response_json_schema=None if schema is None else _supported(schema),
     )
@@ -98,19 +102,22 @@ def _supported(node: Any) -> Any:
 
 
 def _reply(response: types.GenerateContentResponse) -> LLMReply:
+    usage = None
+    if meta := response.usage_metadata:
+        output = (meta.candidates_token_count or 0) + (meta.thoughts_token_count or 0)
+        usage = Usage(meta.prompt_token_count or 0, output)
     if response.prompt_feedback and response.prompt_feedback.block_reason:
-        raise LLMError("blocked")
+        raise LLMError("blocked", usage)
     if response.candidates and response.candidates[0].finish_reason not in _NORMAL_FINISH:
-        raise LLMError("blocked")
-    meta = response.usage_metadata
-    if meta is None:
-        return LLMReply(response.text or "")
-    output = (meta.candidates_token_count or 0) + (meta.thoughts_token_count or 0)
-    return LLMReply(response.text or "", Usage(meta.prompt_token_count or 0, output))
+        raise LLMError("blocked", usage)
+    return LLMReply(response.text or "", usage)
 
 
-def _as_llm_error(exc: Exception) -> LLMError:
-    """Every provider failure becomes an LLMError, so no caller is left without a fallback."""
+def _as_llm_error(exc: Exception, usage: Usage | None = None) -> LLMError:
+    """Every provider failure becomes an LLMError, so no caller is left without a fallback.
+
+    usage: what earlier pieces of a stream reported, unless the error knows better.
+    """
     if isinstance(exc, LLMError):
-        return exc
-    return LLMError("timeout" if isinstance(exc, TimeoutError) else "unavailable")
+        return LLMError(exc.reason, exc.usage or usage)
+    return LLMError("timeout" if isinstance(exc, TimeoutError) else "unavailable", usage)

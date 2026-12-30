@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 # Both attempts together. The session (S7) covers the wait with a filler.
 DEADLINE_S = 1.5
 RETRY_WAIT_S = 0.1
-MAX_OUTPUT_TOKENS = 600
+MAX_OUTPUT_TOKENS = 300  # docs/02 section 2
 
 # From docs/03 section 3.
 CODE_MEANINGS: dict[TaggerCode, str] = {
@@ -109,13 +109,10 @@ class Tagger:
             left = started + self._deadline_s - loop.time()
             try:
                 reply = await self._llm.generate(request, timeout_s=left)
-                if reply.usage:
-                    spent = Usage(
-                        spent.input_tokens + reply.usage.input_tokens,
-                        spent.output_tokens + reply.usage.output_tokens,
-                    )
+                spent = _add(spent, reply.usage)
                 tags = TurnTags.model_validate_json(reply.text)
             except LLMError as exc:
+                spent = _add(spent, exc.usage)  # blocked and empty replies are billed too
                 reason: str = exc.reason
             except ValidationError:
                 reason = "invalid"  # never log the reply: it quotes the trainee
@@ -167,6 +164,12 @@ class Tagger:
         return tags.model_copy(
             update={"events": events, "fact_claims": claims, "promises": promises}
         )
+
+
+def _add(total: Usage, more: Usage | None) -> Usage:
+    if more is None:
+        return total
+    return Usage(total.input_tokens + more.input_tokens, total.output_tokens + more.output_tokens)
 
 
 def _words(text: str) -> str:
