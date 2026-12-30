@@ -1,13 +1,13 @@
 """ConversationRelay WebSocket: carries one call between Twilio and its CallSession.
 
 Speaks what the session yields, reports interruptions to it, and watches the clocks: silence,
-and the call's time limit. The caller's words are never logged or spoken back.
+the call's time limit, and reconnects. The caller's words are never logged or spoken back.
 """
 
 import asyncio
 import json
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from contextlib import aclosing
 from typing import Any
 
@@ -16,12 +16,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.content import FixedLines
 from app.core.scenario import Scenario
-from app.core.session import CallSession
 from app.core.state_engine import EndReason
 from app.infra.logging import log_event
 from app.infra.settings import Settings
+from app.infra.sse_bus import CALL_SID
 from app.infra.twilio_signature import is_signed_handshake
-from app.relay.live_calls import LiveCall, scenario_or_default
+from app.relay.live_calls import LiveCall, LiveCalls, scenario_or_default
 from app.relay.twiml import greeting
 
 logger = logging.getLogger(__name__)
@@ -30,6 +30,8 @@ router = APIRouter()
 KNOWN_TYPES = frozenset({"setup", "prompt", "interrupt", "dtmf", "info", "error"})
 POLICY_VIOLATION = 1008
 PAUSE_DIGIT = "0"
+# Silence before each nudge (docs/02 section 4); relay_idle_seconds then closes the call.
+NUDGE_AFTER_SECONDS = (6.0, 12.0)
 # After sending "end", how long to wait for Twilio to close the socket before closing it.
 END_GRACE_SECONDS = 5.0
 # A peer that stops reading must not hold the handler past its deadlines.
@@ -95,7 +97,7 @@ async def _end_session(websocket: WebSocket, reason: str) -> None:
 
 
 class Connection:
-    """One WebSocket serving one call."""
+    """One WebSocket serving a call. The call itself outlives it."""
 
     def __init__(
         self, websocket: WebSocket, live: LiveCall, lines: FixedLines, idle_seconds: float
@@ -108,9 +110,12 @@ class Connection:
         self._turn: asyncio.Task[None] | None = None
         self._now = asyncio.get_running_loop().time
 
-    async def run(self, first: InboundMessage | None) -> None:
+    async def run(self, first: InboundMessage | None, *, resumed: bool) -> None:
         receive: asyncio.Future[Any] | None = None
         try:
+            if resumed and self._live.turn_lost:
+                await self._say(self._lines.bad_line)  # "can you say that again?"
+            self._live.turn_lost = False
             end = await self._handle(first)
             while end is None:
                 receive = receive or asyncio.ensure_future(self._ws.receive())
@@ -134,6 +139,7 @@ class Connection:
                     return  # the caller hung up at the same moment
             await _end_session(self._ws, end)
         finally:
+            self._live.turn_lost = self._turn is not None
             await self._cancel_turn()
             if receive and not receive.done():
                 receive.cancel()
@@ -204,6 +210,8 @@ class Connection:
         live, times = self._live, [self._live.deadline]
         if self._turn is None:
             times.append(live.quiet_from + self._idle)
+            if live.nudges < len(NUDGE_AFTER_SECONDS):
+                times.append(live.quiet_from + NUDGE_AFTER_SECONDS[live.nudges])
             if self._session.ended or not live.announced_listening:
                 times.append(live.speaking_until)
         return min(times)
@@ -221,8 +229,12 @@ class Connection:
             if not live.announced_listening:
                 live.announced_listening = True
                 self._session.listening()
-        if now >= live.quiet_from + self._idle:
+        quiet = now - live.quiet_from
+        if quiet >= self._idle:
             return "idle"
+        if live.nudges < len(NUDGE_AFTER_SECONDS) and quiet >= NUDGE_AFTER_SECONDS[live.nudges]:
+            live.nudges += 1
+            await self._say(self._lines.nudge_1 if live.nudges == 1 else self._lines.nudge_2)
         return None
 
 
@@ -236,7 +248,7 @@ async def relay(websocket: WebSocket) -> None:
     await websocket.accept()
     settings: Settings = websocket.app.state.settings
     lines: FixedLines = websocket.app.state.lines
-    new_session: Callable[[str, Scenario], CallSession] = websocket.app.state.new_session
+    calls: LiveCalls = websocket.app.state.live_calls
     scenarios: Mapping[str, Scenario] = websocket.app.state.scenarios
     try:
         try:
@@ -247,20 +259,26 @@ async def relay(websocket: WebSocket) -> None:
             return
         if frame["type"] == "websocket.disconnect":
             return
-        # Twilio sends setup first. Without one the call still works, but is not shown.
+        # Twilio sends setup first. Without one the call still works, but cannot be resumed.
         first = parse(frame.get("text") or "")
         setup = first if first and first.type == "setup" else InboundMessage(type="setup")
         scenario = scenario_or_default(scenarios, str(setup.custom_parameters.get("scenario")))
-        session = new_session(setup.call_sid, scenario)
-        now = asyncio.get_running_loop().time()
-        live = LiveCall(session, now=now, max_seconds=settings.max_call_seconds)
-        session.start()
-        live.spoke(greeting(lines, scenario), now)
-        live.quiet_from = live.speaking_until
+        live, resumed = await calls.attach(
+            setup.call_sid if CALL_SID.fullmatch(setup.call_sid) else "",
+            scenario,
+            greeting=greeting(lines, scenario),
+            max_seconds=settings.max_call_seconds,
+        )
+        connection = Connection(websocket, live, lines, settings.relay_idle_seconds)
+        # Our own task, so that a newer connection can stop it without touching the web server's.
+        live.handler = handler = asyncio.create_task(connection.run(first, resumed=resumed))
         try:
-            await Connection(websocket, live, lines, settings.relay_idle_seconds).run(first)
+            await handler
+        except asyncio.CancelledError:
+            if live.handler is handler:
+                raise  # the server is stopping; otherwise the call moved to a newer connection
         finally:
-            session.finish("caller_left")  # unless it already ended for another reason
+            calls.detach(live, handler)
     except (WebSocketDisconnect, SendTimeoutError):
         pass
     log_event(logger, "relay.closed")
