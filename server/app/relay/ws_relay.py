@@ -9,6 +9,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.content import FixedLines
+from app.core.safety import is_safe
 from app.infra.logging import log_event
 from app.infra.settings import Settings
 from app.infra.twilio_signature import is_signed_handshake
@@ -59,6 +60,9 @@ def reply_to(raw: str, lines: FixedLines) -> Reply:
     words = message.voice_prompt.strip()
     if not message.last:
         return Reply(None, caller_spoke=bool(words))
+    if not is_safe(words):
+        log_event(logger, "safety.filter_trip", level=logging.WARNING)
+        return Reply(lines.bad_line, caller_spoke=True)
     return Reply(words or lines.bad_line, caller_spoke=bool(words))
 
 
