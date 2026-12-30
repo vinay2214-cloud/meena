@@ -1,4 +1,7 @@
-"""ConversationRelay WebSocket. Walking skeleton: speaks each caller prompt back."""
+"""ConversationRelay WebSocket. Walking skeleton: answers each caller prompt with a fixed line.
+
+The caller's words are never spoken back (AGENTS.md rule 5). S7 replaces this with Meena.
+"""
 
 import asyncio
 import json
@@ -60,10 +63,12 @@ def reply_to(raw: str, lines: FixedLines) -> Reply:
     words = message.voice_prompt.strip()
     if not message.last:
         return Reply(None, caller_spoke=bool(words))
+    if not words:
+        return Reply(lines.bad_line, caller_spoke=False)
     if not is_safe(words):
         log_event(logger, "safety.filter_trip", level=logging.WARNING)
         return Reply(lines.bad_line, caller_spoke=True)
-    return Reply(words or lines.bad_line, caller_spoke=bool(words))
+    return Reply(lines.filler[0], caller_spoke=True)
 
 
 async def _send(websocket: WebSocket, payload: dict[str, object]) -> None:
