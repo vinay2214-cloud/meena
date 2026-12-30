@@ -26,9 +26,8 @@ test("text practice: consent, a reply, a non-fatal error, then the report link",
     "href",
     "/report/txt_00000000000000000000000000000000",
   );
-  // View report appears under the cursor; scan the resting state like the other checkpoints.
-  // (Hovered, the shared primary button's bg-primary/80 is below AA in light mode: see the PR.)
-  await page.mouse.move(0, 0);
-  await checkA11y(page, testInfo, "text-ended");
+  // Scanned while hovered: the shared primary button's hover fill must keep AA contrast too.
+  await page.getByRole("link", { name: "View report" }).hover();
+  await checkA11y(page, testInfo, "text-ended-hover");
   expect(pageErrors).toEqual([]);
 });
