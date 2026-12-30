@@ -8,6 +8,7 @@ persona:
   setting: "village in Andhra Pradesh (district to be set by clinician/Telugu reviewer)"
   traits: ["caring", "decisive about her household", "tired from a hard night after the last shot"]
 trust_start: 30
+pressure_limit: 2   # code ends the call at this many pressured turns (see rules)
 opening_line: "I told the other didi already. My husband says no. He had fever last time."
 primary_concern: "He had fever last time and cried all night."
 secondary_concern: "So many injections at once."

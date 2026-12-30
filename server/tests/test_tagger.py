@@ -10,7 +10,7 @@ import pytest
 from app.contracts_models import FactClaim, TaggerCode, TurnTags
 from app.core.facts import known_claims, load_facts
 from app.core.tagger import CODE_MEANINGS, Tagger, Tagging, TurnContext
-from app.llm.base import LLMError
+from app.llm.base import LLMError, LLMReply, LLMRequest
 from app.llm.gemini_client import _supported
 from tests.fakes import HANG, FakeLLM
 
@@ -96,6 +96,24 @@ def test_one_bad_reply_is_retried_and_two_give_empty_tags(bad: list[Any]) -> Non
     assert tag(good).ok and len(good.requests) == 2
     failed = FakeLLM(bad, bad)
     assert tag(failed) == Tagging(EMPTY, ok=False) and len(failed.requests) == 2
+
+
+def test_the_retry_waits_and_a_slow_failure_is_not_retried() -> None:
+    class Slow(FakeLLM):
+        async def generate(self, request: LLMRequest, *, timeout_s: float) -> LLMReply:
+            self.times.append(asyncio.get_running_loop().time())
+            await asyncio.sleep(0.06)
+            return await super().generate(request, timeout_s=timeout_s)
+
+        times: list[float]
+
+    bad = [LLMError("unavailable")]
+    fast, slow = Slow(bad, bad), Slow(bad, bad)
+    fast.times, slow.times = [], []
+    tag(fast, deadline_s=1.5)
+    assert len(fast.times) == 2 and fast.times[1] - fast.times[0] >= 0.06 + 0.09
+    tag(slow, deadline_s=0.1)
+    assert len(slow.times) == 1
 
 
 def test_a_hanging_model_ends_at_the_deadline_without_a_retry() -> None:
