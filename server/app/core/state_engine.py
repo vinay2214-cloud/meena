@@ -4,6 +4,7 @@ The model proposes TurnTags; this code decides. Pure functions: same input, same
 no I/O. Trust is a simulation variable, never a grade.
 """
 
+import re
 from dataclasses import dataclass, replace
 from typing import Literal
 
@@ -20,6 +21,8 @@ from app.core.rubric import Rubric
 # rubric.yaml states these two only as comments.
 CONSENT_WINDOW_TURNS = 2
 INFO_WITHOUT_CONSENT_DELTA = 1.0
+# "No fever at all" and "100% safe" conflict with this fact (docs/03 section 4, docs/07 section 3).
+OVERPROMISE_CONTRADICTS = "F01"
 
 # What Meena should do next. The persona (S7) turns each into wording.
 Directive = Literal[
@@ -86,7 +89,7 @@ def apply_turn(state: CallState, tags: TurnTags, rubric: Rubric) -> TurnResult:
         delta = _event_delta(tag.code, state, seen, rubric)
         events.append(AppliedEvent(code=tag.code, evidence=tag.evidence, delta=delta))
         seen.add(tag.code)
-    contradicted = {c.fact_id for c in tags.fact_claims if c.stance == "contradicts"}
+    contradicted = _contradicted(tags)
     total = sum(event.delta for event in events)
     total += len(contradicted) * rubric.trust.fact_contradiction_delta
     cap = rubric.trust.per_turn_cap
@@ -115,6 +118,29 @@ def apply_turn(state: CallState, tags: TurnTags, rubric: Rubric) -> TurnResult:
     return TurnResult(
         new, tuple(events), trust - state.trust, tuple(dict.fromkeys(reasons)), directive
     )
+
+
+def _contradicted(tags: TurnTags) -> set[str]:
+    """Facts this turn conflicts with. An overpromise is one contradiction by itself, so an
+    explicit claim about the same fact, or quoting the same words, is not counted again."""
+    claims = [claim for claim in tags.fact_claims if claim.stance == "contradicts"]
+    overpromises = [_words(event.evidence) for event in tags.events if event.code == "OVERPROMISE"]
+    if not overpromises:
+        return {claim.fact_id for claim in claims}
+    others = {
+        claim.fact_id
+        for claim in claims
+        if not any(_same_words(_words(claim.evidence), quote) for quote in overpromises)
+    }
+    return others | {OVERPROMISE_CONTRADICTS}
+
+
+def _words(text: str) -> str:
+    return " ".join(re.findall(r"\w+", text.casefold()))
+
+
+def _same_words(one: str, other: str) -> bool:
+    return bool(one and other) and (one in other or other in one)
 
 
 def _event_delta(

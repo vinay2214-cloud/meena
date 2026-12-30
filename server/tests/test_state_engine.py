@@ -48,8 +48,9 @@ def test_each_code_moves_trust_by_its_rubric_delta(code: str) -> None:
     before = [tags("ASK_PERMISSION")] if code == "INFO_WITH_CONSENT" else [tags()]
     result = play(state(), *before, tags(code))
     expected = yaml.safe_load(RUBRIC_PATH.read_text())["deltas"][code]
-    assert result.delta == result.events[0].delta == expected
-    assert result.reason_codes == (code,)
+    assert result.events[0].delta == expected
+    if code != "OVERPROMISE":  # also a contradiction; tested below
+        assert result.delta == expected and result.reason_codes == (code,)
 
 
 @pytest.mark.parametrize(
@@ -125,6 +126,37 @@ def test_fact_contradiction_costs_trust_once_per_fact_and_she_voices_doubt() -> 
     result = play(state(), tags(fact_claims=claims))
     assert result.delta == -8 and result.reason_codes == ("FACT_CONTRADICTION",)
     assert result.directive == "voice_doubt" and result.state.facts_stated == {"F02"}
+
+
+def overpromise(*claims: dict[str, str]) -> TurnResult:
+    event = {"code": "OVERPROMISE", "evidence": "No fever at all, 100% safe"}
+    turn = TurnTags.model_validate({"events": [event], "fact_claims": list(claims)})
+    return play(state(80), turn)
+
+
+def test_overpromise_alone_is_a_contradiction_and_she_voices_doubt() -> None:
+    """docs/03 section 4: -10, "also a fact contradiction" (-8), "and Meena voices doubt"."""
+    result = overpromise()
+    assert result.delta == -18 and result.events[0].delta == -10
+    assert result.reason_codes == ("OVERPROMISE", "FACT_CONTRADICTION")
+    assert result.directive == "voice_doubt"
+
+
+@pytest.mark.parametrize(
+    "same",
+    [
+        claim("contradicts"),
+        {**claim("contradicts"), "evidence": "no fever at all"},
+        {**claim("contradicts", "F05"), "evidence": "No fever at all!"},
+    ],
+)
+def test_a_claim_matching_the_overpromise_counts_once(same: dict[str, str]) -> None:
+    assert overpromise(same).delta == -18
+
+
+def test_a_different_contradiction_still_counts_up_to_the_turn_cap() -> None:
+    other = {**claim("contradicts", "F11"), "evidence": "it causes autism"}
+    assert overpromise(other).delta == -20  # -10 -8 -8, capped
 
 
 def test_empty_tags_change_nothing_but_the_turn_count() -> None:
