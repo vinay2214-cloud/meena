@@ -14,8 +14,8 @@ Rules: one task = one PR on `kiro/<task>`; independent tasks can run in parallel
 - [ ] **T10 About page + architecture diagram (SVG)** (R7).
 - [ ] **T11 Admin page** (R8): token gate, kill switch confirm, budget, latency histogram (shadcn chart), health.
 - [ ] **T12 Text twin page** (R9).
-- [ ] **T13 WebGL orb (optional)** (R4): ElevenLabs UI Orb behind flag after reading its LICENSE; mid-range phone test; keep fallback.
+- [ ] ~~**T13 WebGL orb (optional)** (R4): ElevenLabs UI Orb behind flag after reading its LICENSE; mid-range phone test; keep fallback.~~ **Cut** (30 Dec 2026). The CSS/Motion orb from T3 is the only orb.
 - [ ] **T14 Polish and QA** (R10): Lighthouse, axe, Playwright screenshots (3 viewports × light/dark), fix findings.
-- [ ]* **T15 Demo mode**: scripted replay switch for rehearsing the video layout without the server (never used as the submitted demo).
+- [ ]* ~~**T15 Demo mode**: scripted replay switch for rehearsing the video layout without the server (never used as the submitted demo).~~ **Cut** (30 Dec 2026). `NEXT_PUBLIC_MOCK=1` already replays the fixtures for rehearsal.
 
-Dependency waves: Wave 1 = T1; Wave 2 = T2, T3; Wave 3 = T4, T5, T6, T7 (T7 needs server token contract), T10; Wave 4 = T8, T9, T11, T12; Wave 5 = T13, T14.
+Dependency waves: Wave 1 = T1; Wave 2 = T2, T3; Wave 3 = T4, T5, T6, T7 (T7 needs server token contract), T10; Wave 4 = T8, T9, T11, T12; Wave 5 = T14 (T13 cut).
