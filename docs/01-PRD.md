@@ -150,7 +150,7 @@ Known weakest criterion: **Potential Impact**. Mitigate with honest framing, nam
 - Twilio account upgraded (trial cannot run ConversationRelay); $25 promo code requested by 18 Dec; code expires 25 Jan.
 - US voice-capable number pending identity verification; until verified, calls are browser-only (Voice JS SDK + ngrok).
 - Deepgram/ElevenLabs/Google speech through ConversationRelay for en-IN/hi-IN/te-IN (Telugu accuracy unverified).
-- LLM API access through a provider-neutral `LLMClient`: Gemini by default (`GEMINI_API_KEY`, `GEMINI_MODEL`), Anthropic optional. One model for live and feedback for now; no model name hard-coded.
+- LLM API access through a provider-neutral `LLMClient`: Gemini by default (`GEMINI_API_KEY`, optional `GEMINI_MODEL` override), Anthropic optional. One model for live and feedback for now, pinned in one constant.
 - Devpost facts come from stored copies; re-read rules, FAQ, and gallery live before submitting.
 - Neither employer nor university claims the work (confirm).
 

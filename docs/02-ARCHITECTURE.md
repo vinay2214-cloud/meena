@@ -58,7 +58,7 @@ Principle: **model proposes, code disposes.** The LLM tags what happened and spe
 |---|---|---|
 | Voice transport | **Twilio ConversationRelay** | Handles STT/TTS/turn-taking/barge-in; fastest to a polished call. TAC adapter optional (memory + SMS) |
 | Server | Python 3.12, FastAPI, uvicorn[standard], `twilio`, `google-genai` (default), `anthropic` (optional), pydantic v2, aiosqlite, sse-starlette | Async WebSocket + SSE; strong typing |
-| LLM | Provider-neutral `LLMClient`; Gemini default (`LLM_PROVIDER=gemini`, `GEMINI_MODEL`), Anthropic optional (`ANTHROPIC_MODEL`) | One model for live and feedback for now; no default model in code, missing env is a startup error |
+| LLM | Provider-neutral `LLMClient`; Gemini default (`LLM_PROVIDER=gemini`, `GEMINI_MODEL`), Anthropic optional (`ANTHROPIC_MODEL`) | One model for live and feedback for now; pinned in one constant (`server/app/infra/settings.py`), `GEMINI_MODEL` env overrides |
 | STT/TTS | en-IN: Deepgram nova-3 + ElevenLabs (Twilio defaults); te-IN: Google STT + Google TTS (defaults); hi-IN: Deepgram + ElevenLabs | Benchmark on a real phone by 20 Dec; English fallback |
 | DB | SQLite (WAL) via aiosqlite | One file, backups = copy; swap to Postgres is out of scope |
 | Web | Next.js 16, React 19, Tailwind v4, shadcn/ui, shadcn charts (Recharts 3), Motion, lucide, `@twilio/voice-sdk` | See UI spec; verify versions at scaffold time |
