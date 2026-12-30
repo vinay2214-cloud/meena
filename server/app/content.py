@@ -16,6 +16,7 @@ class FixedLines(BaseModel):
     system_trouble: str = Field(min_length=1)
     demo_busy: str = Field(min_length=1)
     time_close: str = Field(min_length=1)
+    filler: tuple[str, ...] = Field(min_length=1)
 
 
 def load_fixed_lines(path: Path = FALLBACKS_PATH, lang: str = "en") -> FixedLines:

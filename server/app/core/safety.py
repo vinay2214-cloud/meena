@@ -9,14 +9,39 @@ import re
 import unicodedata
 from collections.abc import AsyncGenerator, AsyncIterator
 
-_UNIT = r"(?:mgs?|mls?|milligrams?|millilit(?:er|re)s?|degrees?|celsius|centigrade|fahrenheit)"
+_UNIT = (
+    r"(?:mgs?|mcg|mls?|gms?|grams?|milligrams?|micrograms?|millilit(?:er|re)s?|cc|iu"
+    r"|degrees?|celsius|centigrade|fahrenheit)"
+)
+_NUMBER = (
+    r"(?:\d+(?:\.\d+)?|half|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty)"
+)
+_MEDICINE = (
+    r"(?:paracetamol|acetaminophen|ibuprofen|aspirin|nimesulide|cetirizine|crocin|calpol|dolo"
+    r"|metacin|combiflam|meftal|brufen|\w+cillin|\w+mycin)"
+)
+_CONDITION = (
+    r"(?:measles|rubella|mumps|chicken ?pox|polio|diphtheria|tetanus|pertussis|whooping cough"
+    r"|pneumonia|malaria|dengue|typhoid|jaundice|asthma|tuberculosis|meningitis|encephalitis"
+    r"|sepsis|(?:an? |the )?(?:\w+ )?infections?|seizures?|convulsions?|allerg(?:y|ies|ic)"
+    r"|anaphyla\w+|autis\w+|diarrh\w+|dehydrat\w+)"
+)
 _BLOCKED = re.compile(
-    rf"\d\s*{_UNIT}\b|°"  # "5ml"
-    rf"|\b{_UNIT}\b"  # "five ml": speech spells numbers out
-    # "a fever of 102", but not "fever for 2 days"
-    r"|\b(?:fever|temperature)\b.*\b(?:3[5-9]|4[0-2]|9[5-9]|10\d)\b"
+    # Amounts. Speech spells numbers out, so a unit alone is enough: "five ml".
+    rf"\d\s*(?:{_UNIT}|g|kgs?)\b|\b{_UNIT}\b|°"
+    rf"|\b{_NUMBER} (?:drops?|(?:tea|table)?spoon(?:ful)?s?|puffs?)\b"
     r"|\b(?:dos(?:es?|ages?|ing)|tablets?|syrups?|antibiotics?)\b"
-    r"|\b(?:paracetamol|acetaminophen|ibuprofen|crocin|calpol|dolo)\b"
+    # Medicines, also run together with a strength: "Dolo650".
+    rf"|\b{_MEDICINE}(?:\b|\d)|\b(?:give|take|apply)\b.{{0,30}}\bmedicines?\b"
+    # Temperatures: any number that can only be one, or a Celsius one near a clinical word.
+    # "100 rupees" and "fever for 2 days" pass.
+    r"|\b(?:9[5-9]|10\d)(?:\.\d+)?\b(?! ?(?:%|percent|rupees?|rs\b|people|houses|homes|times|km))"
+    r"|\bhundred(?: and)? (?:one|two|three|four|five|six)\b(?! rupees?)|\bone oh \w+\b"
+    r"|\b(?:fever|temperature|hospital|clinic|doctor)\b.*\b(?:3[5-9]|4[0-2])\b"
+    r"|\b(?:3[5-9]|4[0-2])\b.*\b(?:fever|temperature|hospital|clinic|doctor)\b"
+    # Naming what is wrong with someone, but not "the measles injection".
+    r"|\b(?:has|have|had|got|is|are|was|be|its|hes|shes|having|like|with|from|means?)"
+    rf" (?:\w+ ){{0,2}}?{_CONDITION}\b(?! (?:vaccines?|injections?|shots?|drops|boosters?|card))"
     r"|\byou should give\b|diagnos"
     r"|https?:|\bwww\b|\b[a-z0-9-]+\.(?:com|org|net|in|gov)\b"
 )
@@ -34,6 +59,7 @@ def _plain(text: str) -> str:
     """Fold case, look-alike characters and spacing; drop invisible characters."""
     text = unicodedata.normalize("NFKC", text).casefold()
     text = "".join(c for c in text if unicodedata.category(c) != "Cf")
+    text = re.sub(r"['\u2019]", "", text)  # "he's" and "hes" read the same
     return " ".join(text.split())
 
 
@@ -47,7 +73,7 @@ def wants_pause(text: str) -> bool:
     Longer turns are left to the tagger's safety.pause_request: "there was a pause in the
     programme last year" is not a request.
     """
-    words = re.sub(r"['\u2019]", "", _plain(text))
+    words = _plain(text)
     short = len(words.split()) <= _PAUSE_MAX_WORDS
     return short and bool(_PAUSE.search(words)) and not _NOT_PAUSE.search(words)
 

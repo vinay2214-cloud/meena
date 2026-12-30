@@ -16,6 +16,7 @@ from app.relay.ws_relay import Reply
 from tests.conftest import HOST, Sign
 
 LINES = load_fixed_lines()
+HEARD = LINES.filler[0]  # the fixed answer to an ordinary prompt
 URL = f"wss://{HOST}/ws/relay"
 
 
@@ -27,14 +28,33 @@ def _end(reason: str) -> dict[str, object]:
     return {"type": "end", "handoffData": json.dumps({"reason": reason})}
 
 
-def test_echoes_final_prompts_only(client: TestClient, sign: Sign) -> None:
+def test_answers_final_prompts_only(client: TestClient, sign: Sign) -> None:
     with client.websocket_connect("/ws/relay", headers=sign(URL)) as ws:
         ws.send_json({"type": "setup", "callSid": "CA0", "from": "+15550100"})
         ws.send_json({"type": "prompt", "voicePrompt": "Hel", "last": False})
         ws.send_json({"type": "interrupt", "utteranceUntilInterrupt": "x"})
         ws.send_json({"type": "dtmf", "digit": "0"})
         ws.send_json({"type": "prompt", "voicePrompt": "Hello Meena", "last": True})
-        assert ws.receive_json() == _text("Hello Meena")
+        assert ws.receive_json() == _text(HEARD)
+
+
+@pytest.mark.parametrize(
+    ("words", "line"),
+    [
+        ("Give two grams now.", LINES.bad_line),
+        ("Give 2 g now.", LINES.bad_line),
+        ("Your child has measles.", LINES.bad_line),
+        ("Give Dolo650.", LINES.bad_line),
+        ("Go to the hospital at 103.", LINES.bad_line),
+        ("Rub some warm oil on it.", HEARD),  # not recognised as clinical: still not repeated
+    ],
+)
+def test_the_callers_words_are_never_spoken_back(
+    client: TestClient, sign: Sign, words: str, line: str
+) -> None:
+    with client.websocket_connect("/ws/relay", headers=sign(URL)) as ws:
+        ws.send_json({"type": "prompt", "voicePrompt": words})
+        assert ws.receive_json() == _text(line)
 
 
 def test_bad_input_speaks_and_keeps_the_call(client: TestClient, sign: Sign) -> None:
@@ -46,7 +66,7 @@ def test_bad_input_speaks_and_keeps_the_call(client: TestClient, sign: Sign) -> 
         ws.send_json({"type": "prompt", "voicePrompt": " "})
         assert ws.receive_json() == _text(LINES.bad_line)
         ws.send_json({"type": "prompt", "voicePrompt": "Still here?"})
-        assert ws.receive_json() == _text("Still here?")
+        assert ws.receive_json() == _text(HEARD)
 
 
 def test_twilio_error_frame_speaks_system_trouble(client: TestClient, sign: Sign) -> None:
@@ -54,13 +74,13 @@ def test_twilio_error_frame_speaks_system_trouble(client: TestClient, sign: Sign
         ws.send_json({"type": "error", "description": "Invalid message received"})
         assert ws.receive_json() == _text(LINES.system_trouble)
         ws.send_json({"type": "prompt", "voicePrompt": "Hello"})
-        assert ws.receive_json() == _text("Hello")
+        assert ws.receive_json() == _text(HEARD)
 
 
 @pytest.mark.parametrize(
     ("raw", "speaks", "spoke"),
     [
-        ('{"type": "prompt", "voicePrompt": "Hi"}', "Hi", True),
+        ('{"type": "prompt", "voicePrompt": "Hi"}', HEARD, True),
         ('{"type": "prompt", "voicePrompt": "Hi", "last": false}', None, True),
         ('{"type": "prompt", "voicePrompt": " "}', LINES.bad_line, False),
         ('{"type": "setup"}', None, False),
@@ -134,9 +154,9 @@ def test_unknown_or_odd_types_never_crash(client: TestClient, sign: Sign, raw: s
         ws.send_text(raw)
         ws.send_json({"type": "prompt", "voicePrompt": "Hello"})
         reply = ws.receive_json()
-        if reply != _text("Hello"):  # odd shapes get the bad-line prompt first
+        if reply != _text(HEARD):  # odd shapes get the bad-line prompt first
             assert reply == _text(LINES.bad_line)
-            assert ws.receive_json() == _text("Hello")
+            assert ws.receive_json() == _text(HEARD)
 
 
 def test_handler_error_speaks_fallback(
@@ -210,7 +230,7 @@ def test_partial_prompts_keep_a_call_alive(settings: Settings, sign: Sign) -> No
             ws.send_json({"type": "prompt", "voicePrompt": "I was", "last": False})
             time.sleep(0.1)
         ws.send_json({"type": "prompt", "voicePrompt": "I was saying", "last": True})
-        assert ws.receive_json() == _text("I was saying")
+        assert ws.receive_json() == _text(HEARD)
 
 
 def test_call_time_limit_ends_an_active_call(settings: Settings, sign: Sign) -> None:
@@ -221,7 +241,7 @@ def test_call_time_limit_ends_an_active_call(settings: Settings, sign: Sign) -> 
         for _ in range(100):  # an active caller: prompts keep the idle timer fresh
             ws.send_json({"type": "prompt", "voicePrompt": "Hi"})
             reply = ws.receive_json()
-            if reply != _text("Hi"):
+            if reply != _text(HEARD):
                 break
             time.sleep(0.02)
         assert reply == _end("time_limit")
