@@ -10,6 +10,7 @@ import {
   type Citation,
   type PromiseStatus,
   type ReportTurn,
+  trustPoints,
 } from "@/lib/report";
 import { cn } from "@/lib/utils";
 
@@ -108,15 +109,14 @@ function BandRow({ dim }: { dim: CallReport["dimensions"][number] }) {
 }
 
 /** Trust after each turn where it changed, scaled to its own range. Decorative: the text says the same. */
-export function sparklinePoints(points: { trust: number }[], w = 100, h = 32): string {
-  const values = points.map((p) => p.trust);
+export function sparklinePoints(values: readonly number[], w = 100, h = 32): string {
   const lo = Math.min(...values) - 5;
   const hi = Math.max(...values) + 5;
-  const step = w / (points.length - 1);
+  const step = w / (values.length - 1);
   return values.map((v, i) => `${(i * step).toFixed(1)},${(h - ((v - lo) / (hi - lo)) * h).toFixed(1)}`).join(" ");
 }
 
-function Sparkline({ points }: { points: { idx: number; trust: number }[] }) {
+export function Sparkline({ points }: { points: readonly number[] }) {
   if (points.length < 2) return null;
   return (
     <svg viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true" className="h-10 w-full">
@@ -132,8 +132,10 @@ function Sparkline({ points }: { points: { idx: number; trust: number }[] }) {
   );
 }
 
-function Timeline({ turns }: { turns: ReportTurn[] }) {
-  const points = turns.filter((t) => t.trust !== null).map((t) => ({ idx: t.idx, trust: t.trust as number }));
+function Timeline({ report }: { report: CallReport }) {
+  const { turns } = report;
+  // Starts at trust_start, so the line shows the first turn's change too.
+  const points = trustPoints(report);
   const first = points[0];
   const last = points.at(-1);
   return (
@@ -173,12 +175,12 @@ function Timeline({ turns }: { turns: ReportTurn[] }) {
           );
         })}
       </ol>
-      {first && last && (
+      {first !== undefined && last !== undefined && points.length > 1 && (
         <div className="text-primary">
           <Sparkline points={points} />
           <p className="text-sm text-muted-foreground">
-            Trust went from <span className="font-mono">{Math.round(first.trust)}</span> to{" "}
-            <span className="font-mono">{Math.round(last.trust)}</span>. A simulation variable, not your
+            Trust went from <span className="font-mono">{Math.round(first)}</span> to{" "}
+            <span className="font-mono">{Math.round(last)}</span>. A simulation variable, not your
             score. ▲ helped her trust, ▼ set it back.
           </p>
         </div>
@@ -237,9 +239,13 @@ export function ReportBody({ report }: { report: CallReport }) {
 
       <div className="grid gap-4 md:grid-cols-2">
         <Section id="report-strength" title="What went well">
-          <ul>
-            <Moment c={report.strength} />
-          </ul>
+          {report.strength ? (
+            <ul>
+              <Moment c={report.strength} />
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">No helpful moment was tagged in this call.</p>
+          )}
         </Section>
         <Section id="report-try" title="Try differently">
           {report.try_differently.length ? (
@@ -267,7 +273,7 @@ export function ReportBody({ report }: { report: CallReport }) {
       </Section>
 
       <Section id="report-moments" title="Moments">
-        <Timeline turns={report.turns} />
+        <Timeline report={report} />
       </Section>
 
       <div className="grid gap-4 md:grid-cols-2">
