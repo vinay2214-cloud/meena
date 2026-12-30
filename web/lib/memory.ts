@@ -1,6 +1,7 @@
 // GET /api/memory (docs/05 §1): contracts/memory.schema.json, generated into
 // lib/contracts/generated/memory.ts. An unknown or missing browser ID gets the empty snapshot.
 import { apiFetch } from "@/lib/api";
+import { browserIdHeaders, forgetBrowserId } from "@/lib/browser-id";
 import { MOCK_MODE } from "@/lib/config";
 import { memorySchema, type MemorySnapshot } from "@/lib/contracts/generated/memory";
 import { matchesSchema } from "@/lib/contracts/validate";
@@ -34,22 +35,28 @@ export const isEmptyMemory = (m: MemorySnapshot) =>
 
 const mockFetch = async () => (await import("@/lib/mock-memory")).mockMemoryFetch;
 
-/** GET /api/memory. */
+/** GET /api/memory for this browser's ID; without one the server returns the empty snapshot. */
 export async function getMemory(signal?: AbortSignal, fetchImpl?: typeof fetch): Promise<MemorySnapshot> {
   return apiFetch("/api/memory", {
     signal,
+    headers: browserIdHeaders(),
     parse: parseMemory,
     fetchImpl: fetchImpl ?? (MOCK_MODE ? await mockFetch() : undefined),
   });
 }
 
-/** DELETE /api/memory ("Forget me"). */
+/**
+ * DELETE /api/memory ("Forget me"). Only after the 204 is the stored browser ID removed, so a
+ * failed delete leaves both the data and the ID in place. The next call starts as a new caller.
+ */
 export async function deleteMemory(signal?: AbortSignal, fetchImpl?: typeof fetch): Promise<void> {
-  return apiFetch("/api/memory", {
+  await apiFetch("/api/memory", {
     method: "DELETE",
     signal,
+    headers: browserIdHeaders(),
     fetchImpl: fetchImpl ?? (MOCK_MODE ? await mockFetch() : undefined),
   });
+  forgetBrowserId();
 }
 
 /** Known traits in plain words; any other trait is shown with its underscores as spaces. */

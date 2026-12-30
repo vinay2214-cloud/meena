@@ -155,6 +155,11 @@ export default function AboutPage() {
             You are identified by a scrambled key, not your phone number.
             <Planned />
           </li>
+          <li>
+            In the browser, a random ID kept in this browser&apos;s storage lets Meena recognise you
+            next time. It says nothing about who you are, and Forget me removes it.
+            <Planned />
+          </li>
           <li>No audio is stored.</li>
           <li>
             Transcripts are deleted after 7 days.

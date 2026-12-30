@@ -1,5 +1,6 @@
 // Typed fetch for the Meena server (docs/05-API-AND-DATA-CONTRACTS.md §1, §6).
 // Every failure becomes an ApiError with a plain-language message; raw server text is never shown.
+import { browserIdHeaders, rememberBrowserId } from "@/lib/browser-id";
 import { API_BASE } from "@/lib/config";
 import { voiceTokenSchema, type VoiceToken } from "@/lib/contracts/generated/voice-token";
 import { matchesSchema } from "@/lib/contracts/validate";
@@ -112,7 +113,17 @@ function parseVoiceToken(json: unknown): VoiceToken | null {
   return matchesSchema(voiceTokenSchema, json) ? (json as VoiceToken) : null;
 }
 
-/** GET /api/voice/token. Callers must not retry in a loop (rate-limited). */
-export function getVoiceToken(signal?: AbortSignal, fetchImpl?: typeof fetch): Promise<VoiceToken> {
-  return apiFetch("/api/voice/token", { signal, parse: parseVoiceToken, fetchImpl });
+/**
+ * GET /api/voice/token. Callers must not retry in a loop (rate-limited). Sends the stored
+ * browser ID and stores the one returned, so Meena remembers this browser (docs/05 §1).
+ */
+export async function getVoiceToken(signal?: AbortSignal, fetchImpl?: typeof fetch): Promise<VoiceToken> {
+  const token = await apiFetch("/api/voice/token", {
+    signal,
+    headers: browserIdHeaders(),
+    parse: parseVoiceToken,
+    fetchImpl,
+  });
+  rememberBrowserId(token.browser_id);
+  return token;
 }

@@ -2,6 +2,7 @@
 // lib/contracts/generated/report.ts. Descriptive, never a grade. The server sets every band;
 // the UI never computes one.
 import { apiFetch } from "@/lib/api";
+import { browserIdHeaders } from "@/lib/browser-id";
 import { MOCK_MODE } from "@/lib/config";
 import { reportSchema, type CallReport } from "@/lib/contracts/generated/report";
 import { matchesSchema } from "@/lib/contracts/validate";
@@ -40,7 +41,13 @@ export const parseReport = (json: unknown): CallReport | null =>
 
 export async function getReport(id: string, signal?: AbortSignal, fetchImpl?: typeof fetch): Promise<CallReport> {
   const impl = fetchImpl ?? (MOCK_MODE ? (await import("@/lib/mock-report")).mockReportFetch : undefined);
-  return apiFetch(`/api/calls/${encodeURIComponent(id)}/report`, { signal, parse: parseReport, fetchImpl: impl });
+  // Another browser's call is the same 404 as an unknown one (docs/05 §1).
+  return apiFetch(`/api/calls/${encodeURIComponent(id)}/report`, {
+    signal,
+    headers: browserIdHeaders(),
+    parse: parseReport,
+    fetchImpl: impl,
+  });
 }
 
 /** Trust before turn 1, then after every turn that changed it: the sparkline's points. */
