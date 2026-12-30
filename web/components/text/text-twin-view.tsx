@@ -192,8 +192,6 @@ export function TextTwinView() {
             <Button
               variant="destructive"
               size="lg"
-              // Same as the console's End: the dark tinted fill is below 4.5:1, an outline is not.
-              className="dark:border-destructive/50 dark:bg-transparent"
               onClick={() => chat.current?.end()}
             >
               End
