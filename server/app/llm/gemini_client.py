@@ -1,7 +1,8 @@
 """Gemini adapter for LLMClient, on the google-genai SDK."""
 
 import asyncio
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping
+from typing import Any
 
 from google import genai
 from google.genai import types
@@ -11,6 +12,8 @@ from app.llm.base import LLMError, LLMReply, LLMRequest, Usage, next_piece
 _ROLES = {"user": "user", "assistant": "model"}
 # Any other finish reason means the provider cut the reply: safety, recitation, malformed.
 _NORMAL_FINISH = {None, types.FinishReason.STOP, types.FinishReason.MAX_TOKENS}
+# Not in the SDK's list of supported response_json_schema keywords; the caller checks them.
+_UNSUPPORTED = {"default", "maxLength", "minLength", "pattern"}
 
 
 class GeminiClient:
@@ -75,8 +78,23 @@ def _config(request: LLMRequest) -> types.GenerateContentConfig:
         temperature=request.temperature,
         max_output_tokens=request.max_output_tokens,
         response_mime_type=None if schema is None else "application/json",
-        response_json_schema=None if schema is None else dict(schema),
+        response_json_schema=None if schema is None else _supported(schema),
     )
+
+
+def _supported(node: Any) -> Any:
+    """The schema without keywords Gemini does not list. Field names are never touched."""
+    if isinstance(node, list):
+        return [_supported(item) for item in node]
+    if not isinstance(node, Mapping):
+        return node
+    return {
+        key: {name: _supported(sub) for name, sub in value.items()}
+        if key in {"properties", "$defs"}
+        else _supported(value)
+        for key, value in node.items()
+        if key not in _UNSUPPORTED
+    }
 
 
 def _reply(response: types.GenerateContentResponse) -> LLMReply:
