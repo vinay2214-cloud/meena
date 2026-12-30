@@ -45,7 +45,7 @@ This project is MIT-licensed. For every third-party component copied or installe
 | cryptography (transitive, via google-auth) | github.com/pyca/cryptography | 51.0.1 | Apache-2.0 OR BSD-3-Clause | cryptographic primitives | ☑ `LICENSE` |
 | pyasn1 (transitive, via google-auth) | github.com/pyasn1/pyasn1 | 0.6.5 | BSD-2-Clause | ASN.1 parsing | ☑ `LICENSE.rst` |
 | pyasn1-modules (transitive, via google-auth) | github.com/pyasn1/pyasn1-modules | 0.4.2 | BSD-2-Clause | ASN.1 definitions | ☑ `LICENSE.txt` |
-| cffi (transitive, via cryptography) | github.com/python-cffi/cffi | 2.1.1 | MIT-0 | C bindings; MIT without the attribution clause | ☑ `LICENSE` |
+| cffi (transitive, via cryptography) | github.com/python-cffi/cffi | 2.1.1 | MIT-0 | C bindings; MIT without the attribution clause (allowed by rule 10) | ☑ `LICENSE` |
 | pycparser (transitive, via cffi) | github.com/eliben/pycparser | 3.12 | BSD-3-Clause | C parser | ☑ `LICENSE` |
 | anthropic (Python, optional) | PyPI | | MIT (verify) | optional LLM client | ☐ |
 | Geist, Geist Mono | Google Fonts via `next/font/google` (self-hosted at build); upstream github.com/vercel/geist-font | Google Fonts build | OFL-1.1, © 2024 The Geist Project Authors, no Reserved Font Name | UI type; numbers and latency | ☑ `google/fonts` `ofl/geist/OFL.txt`, `ofl/geistmono/OFL.txt` (read 19 Dec 2026). Shipped verbatim as `web/public/licenses/Geist-OFL.txt`, `GeistMono-OFL.txt` (served at `/licenses/`) |
