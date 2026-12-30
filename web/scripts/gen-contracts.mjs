@@ -157,6 +157,7 @@ for (const [example, outFile, constName] of [
 for (const [example, outFile, typeFile, typeName, constName] of [
   ["report.example.json", "report.example.ts", "report", "CallReport", "reportExample"],
   ["memory.example.json", "memory.example.ts", "memory", "MemorySnapshot", "memoryExample"],
+  ["voice-token.example.json", "voice-token.example.ts", "voice-token", "VoiceToken", "voiceTokenExample"],
 ]) {
   const value = JSON.parse(readFileSync(join(contractsDir, "examples", example), "utf8"));
   outputs.push([
