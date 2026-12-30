@@ -28,9 +28,7 @@ export async function checkA11y(page: Page, testInfo: TestInfo, state: string) {
  * them and logs a 404. Remove each entry in the PR that adds the page.
  */
 const NOT_BUILT_YET = [
-  "/memory", // T9
   "/text", // T12
-  "/report/", // T8
 ];
 
 const isNotBuiltYet = (url: string) => {
