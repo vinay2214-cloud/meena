@@ -83,6 +83,8 @@ t9  Persist turn, events, latency_ms; publish SSE `turn.completed`
 
 Latency budget (targets, verify empirically): tagger 250-400 ms + persona time-to-first-token 300-500 ms + Twilio STT/TTS overhead. If the tagger exceeds 450 ms or persona first token exceeds 700 ms, send a short in-character backchannel ("Hmm…") as a preemptible text token. Optimisation (stretch): run tagger and persona **in parallel** with persona given the previous stance, then let code veto only on hard flips (pressure → closing).
 
+**Opening and ending.** `welcomeGreeting` is the disclosure plus the scenario's `opening_line`, not interruptible, so nothing can cut the disclosure off. When Meena ends the call she says her own goodbye over the socket, and `end` is sent only after the estimated speaking time (2.5 words per second; Twilio does not report playback by default). Every other ending has its fixed line spoken by `/connect-action`.
+
 ### Interruption
 On `{"type":"interrupt","utteranceUntilInterrupt":"…"}`:
 1. Cancel the in-flight persona task (`asyncio.Task.cancel`).
@@ -222,4 +224,4 @@ The stream id is the Twilio CallSid. Only the identity whose token started the c
 
 **Call end**: `ConversationRelay` ends or Meena ends → `FeedbackWriter` runs → `feedback` row → SSE `call.completed` → web report + optional SMS → memory saved.
 
-**Pause**: pause detected → fixed exit line → `{"type":"end","handoffData":"<json>"}` → Twilio posts to `<Connect action>` `/connect-action` → if supervisor configured `<Dial>`, else `<Say>` summary + `<Hangup>` after SMS queued. (Surfacing of `handoffData` in the action callback is **unverified**; test on 19 Dec.)
+**Pause**: pause detected → fixed exit line → `{"type":"end","handoffData":"<json>"}` → Twilio posts to `<Connect action>` `/connect-action` → if supervisor configured `<Dial>`, else `<Say>` summary + `<Hangup>` after SMS queued. (Twilio documents `HandoffData` in the action callback; not yet confirmed on a live call.)

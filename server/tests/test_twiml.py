@@ -3,11 +3,13 @@ from xml.etree import ElementTree
 from fastapi.testclient import TestClient
 
 from app.content import load_fixed_lines
+from app.core.scenario import load_scenarios
 from app.infra.settings import Settings
 from app.main import create_app
 from tests.conftest import HOST, Sign
 
 LINES = load_fixed_lines()
+SCENARIOS = load_scenarios()
 
 
 def _post(client: TestClient, sign: Sign, path: str, **params: str) -> ElementTree.Element:
@@ -26,12 +28,19 @@ def test_connects_to_relay_with_disclosure(client: TestClient, sign: Sign) -> No
     assert relay.tag == "ConversationRelay"
     assert "action" not in relay.attrib
     assert relay.attrib["url"] == f"wss://{HOST}/ws/relay"
-    assert relay.attrib["welcomeGreeting"] == LINES.disclosure
+    assert relay.attrib["welcomeGreeting"] == f"{LINES.disclosure} {SCENARIOS['S1'].opening_line}"
+    assert [child.attrib for child in relay] == [{"name": "scenario", "value": "S1"}]
     assert relay.attrib["welcomeGreetingInterruptible"] == "none"
     assert relay.attrib["interruptible"] == "any"
     assert relay.attrib["interruptSensitivity"] == "medium"
     assert relay.attrib["dtmfDetection"] == "true"
     assert relay.attrib["applicationReconnect"] == "true"
+
+
+def test_the_chosen_scenario_opens_the_call(client: TestClient, sign: Sign) -> None:
+    relay = _post(client, sign, "/twiml", CallSid="CA0", scenario="S3")[0][0]
+    assert relay.attrib["welcomeGreeting"].endswith(SCENARIOS["S3"].opening_line)
+    assert relay[0].attrib["value"] == "S3"
 
 
 def test_kill_switch_speaks_then_hangs_up(settings: Settings, sign: Sign) -> None:
@@ -64,3 +73,9 @@ def test_connect_action_speaks_the_pause_line_after_a_pause(client: TestClient, 
     handoff = '{"reason": "pause"}'
     root = _post(client, sign, "/connect-action", SessionStatus="ended", HandoffData=handoff)
     assert root[0].text == LINES.pause_exit and root[1].tag == "Hangup"
+
+
+def test_nothing_is_said_after_meenas_own_goodbye(client: TestClient, sign: Sign) -> None:
+    handoff = '{"reason": "meena_ended"}'
+    root = _post(client, sign, "/connect-action", SessionStatus="ended", HandoffData=handoff)
+    assert [child.tag for child in root] == ["Hangup"]

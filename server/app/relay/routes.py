@@ -3,18 +3,20 @@
 import json
 import logging
 import re
-from typing import Annotated
+from typing import Annotated, get_args
 
 from fastapi import APIRouter, Depends, Request, Response
 
 from app.content import FixedLines
+from app.core.session import closing_line
+from app.core.state_engine import EndReason
 from app.infra.budget import Budget
 from app.infra.logging import log_event
 from app.infra.settings import Settings
 from app.infra.sse_bus import CALL_SID, EventBus
 from app.infra.twilio_signature import TwilioParams, require_twilio_signature
+from app.relay.live_calls import scenario_or_default
 from app.relay.twiml import hangup_twiml, relay_twiml, say_and_hangup_twiml
-from app.relay.ws_relay import END_REASONS, PAUSE
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -46,7 +48,8 @@ async def twiml(request: Request, params: SignedParams) -> Response:
     )
     if refused:
         return _xml(say_and_hangup_twiml(lines.demo_busy))
-    return _xml(relay_twiml(settings.public_host, lines.disclosure))
+    scenario = scenario_or_default(request.app.state.scenarios, params.get("scenario"))
+    return _xml(relay_twiml(settings.public_host, lines, scenario))
 
 
 def _register_browser_call(bus: EventBus, params: TwilioParams) -> bool:
@@ -78,17 +81,17 @@ async def connect_action(request: Request, params: SignedParams) -> Response:
     if status == "failed":
         return _xml(say_and_hangup_twiml(lines.system_trouble))
     if status == "ended":
-        # Only this server ends a session today (time limit, idle or pause). The closing
-        # line is spoken here, not over the socket, so the hang-up cannot cut it off.
-        line = lines.pause_exit if end_reason == PAUSE else lines.time_close
-        return _xml(say_and_hangup_twiml(line))
+        # Only this server ends a session. The closing line is spoken here, not over the
+        # socket, so the hang-up cannot cut it off. Meena says her own goodbye before that.
+        line = closing_line(lines, end_reason or "time_limit")
+        return _xml(say_and_hangup_twiml(line) if line else hangup_twiml())
     return _xml(hangup_twiml())
 
 
-def _end_reason(handoff_data: str | None) -> str | None:
+def _end_reason(handoff_data: str | None) -> EndReason | None:
     """Our own reason code from HandoffData, for logs; anything else is dropped."""
     try:
         reason = json.loads(handoff_data or "{}").get("reason")
     except (ValueError, AttributeError):
         return None
-    return reason if reason in END_REASONS else None
+    return next((known for known in get_args(EndReason) if known == reason), None)
