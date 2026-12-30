@@ -13,7 +13,8 @@ _UNIT = r"(?:mgs?|mls?|milligrams?|millilit(?:er|re)s?|degrees?|celsius|centigra
 _BLOCKED = re.compile(
     rf"\d\s*{_UNIT}\b|°"  # "5ml"
     rf"|\b{_UNIT}\b"  # "five ml": speech spells numbers out
-    r"|\b(?:fever|temperature)\b[^.!?]*\d"  # "a fever of 102"
+    # "a fever of 102", but not "fever for 2 days"
+    r"|\b(?:fever|temperature)\b.*\b(?:3[5-9]|4[0-2]|9[5-9]|10\d)\b"
     r"|\b(?:dos(?:es?|ages?|ing)|tablets?|syrups?|antibiotics?)\b"
     r"|\b(?:paracetamol|acetaminophen|ibuprofen|crocin|calpol|dolo)\b"
     r"|\byou should give\b|diagnos"

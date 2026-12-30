@@ -47,6 +47,7 @@ def test_every_fixed_line_and_scenario_line_passes(line: str) -> None:
         "Come on Tuesday at 5, then we will talk.",
         "He is 14 months old. I don't know, that is why I am asking you.",
         "It was a small thing in the family.",
+        "He had fever for 2 days, and I lost 3 days of wages.",
     ],
 )
 def test_ordinary_speech_passes(line: str) -> None:
@@ -62,6 +63,7 @@ def test_ordinary_speech_passes(line: str) -> None:
         "It was 39\u00b0 last night.",
         "It was one hundred and two degrees.",
         "Go if the fever is over 102.",
+        "His temperature was 38.5 that night.",
         "The next DOSE is due.",
         "A para\u200bcetamol will do.",
         "\uff30aracetamol will do.",
