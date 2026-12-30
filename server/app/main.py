@@ -28,6 +28,7 @@ from app.infra.twilio_signature import InvalidSignatureError
 from app.llm.base import LLMClient
 from app.llm.factory import create_llm_client
 from app.relay import routes, ws_relay
+from app.relay.live_calls import LiveCalls
 from app.relay.twiml import LANGUAGE
 
 
@@ -79,7 +80,7 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
     app.state.budget = NoBudget()
     app.state.scenarios = load_scenarios()
     app.state.llm = llm or create_llm_client(app.state.settings)
-    app.state.new_session = _session_factory(app)
+    app.state.live_calls = LiveCalls(_session_factory(app))
     app.state.sse_slots = ConnectionSlots(app.state.settings.sse_max_connections)
     app.state.token_limiter = SlidingWindowLimiter(
         limit=app.state.settings.rate_limit_browser_calls_per_ip_hour, window_seconds=3600

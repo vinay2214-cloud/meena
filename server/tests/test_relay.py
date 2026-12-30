@@ -254,6 +254,19 @@ def test_logs_carry_types_only(
     assert "secret words" not in str([vars(record) for record in caplog.records])
 
 
+def test_silence_brings_two_nudges_then_a_graceful_close(
+    settings: Settings, sign: Sign, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ws_relay, "NUDGE_AFTER_SECONDS", (0.1, 0.2))
+    app = _app(settings, relay_idle_seconds=0.3)
+    with TestClient(app) as client, client.websocket_connect("/ws/relay", headers=sign(URL)) as ws:
+        ws.send_json(SETUP)
+        assert ws.receive_json() == _text(LINES.nudge_1)
+        assert ws.receive_json() == _text(LINES.nudge_2)
+        assert ws.receive_json() == _end("idle")
+    assert _events(app)[-1]["data"]["outcome"] == "TIMEOUT"
+
+
 def test_a_connection_that_says_nothing_is_closed(settings: Settings, sign: Sign) -> None:
     with (
         TestClient(_app(settings, relay_idle_seconds=0.1)) as client,
@@ -296,3 +309,53 @@ def test_partial_prompts_keep_a_call_alive(settings: Settings, sign: Sign) -> No
             time.sleep(0.1)
         ws.send_json(_prompt("I was saying"))
         assert _heard(ws) == REPLY
+
+
+def test_a_reconnect_resumes_the_call_and_its_time_limit(settings: Settings, sign: Sign) -> None:
+    llm = FakeLLM(NO_TAGS, ["Yes."], [HANG])
+    app = _app(settings, llm, max_call_seconds=0.6)
+    started = time.monotonic()
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws/relay", headers=sign(URL)) as ws:
+            ws.send_json(SETUP)
+            ws.send_json(_prompt("Hello"))
+            assert _heard(ws) == ["Yes. ", ""]
+            ws.send_json(_prompt("May I ask"))
+            time.sleep(0.2)  # the connection drops while Meena is thinking
+        with client.websocket_connect("/ws/relay", headers=sign(URL)) as ws:
+            ws.send_json({**SETUP, "connectionType": "reconnect"})
+            assert ws.receive_json() == _text(LINES.bad_line)  # "can you say that again?"
+            assert ws.receive_json() == _end("time_limit")
+    assert time.monotonic() - started < 1.1  # the limit did not start again
+    kinds = _kinds(app)
+    assert kinds.count("call.started") == kinds.count("call.completed") == 1
+
+
+def test_a_second_connection_takes_over_a_half_open_one(settings: Settings, sign: Sign) -> None:
+    app = _app(settings, relay_idle_seconds=0.4)
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/ws/relay", headers=sign(URL)) as old,
+    ):
+        old.send_json(SETUP)
+        time.sleep(0.1)
+        with client.websocket_connect("/ws/relay", headers=sign(URL)) as new:
+            new.send_json(SETUP)
+            for _ in range(5):
+                new.send_json(_prompt("Still talking"))
+                assert _heard(new) == REPLY
+                time.sleep(0.1)
+    assert _kinds(app).count("call.completed") == 0  # the old one did not time the call out
+
+
+def test_a_dropped_call_that_never_returns_is_finished(
+    settings: Settings, sign: Sign, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(live_calls, "RECONNECT_SECONDS", 0.1)
+    app = _app(settings)
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws/relay", headers=sign(URL)) as ws:
+            ws.send_json(SETUP)
+        time.sleep(0.3)
+        assert app.state.live_calls._calls == {}
+    assert _kinds(app)[-1] == "call.completed"

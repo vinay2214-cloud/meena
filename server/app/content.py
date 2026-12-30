@@ -12,6 +12,8 @@ class FixedLines(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     disclosure: str = Field(min_length=1)
+    nudge_1: str = Field(min_length=1)
+    nudge_2: str = Field(min_length=1)
     bad_line: str = Field(min_length=1)
     pause_exit: str = Field(min_length=1)
     system_trouble: str = Field(min_length=1)

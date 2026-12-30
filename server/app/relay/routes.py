@@ -15,7 +15,7 @@ from app.infra.logging import log_event
 from app.infra.settings import Settings
 from app.infra.sse_bus import CALL_SID, EventBus
 from app.infra.twilio_signature import TwilioParams, require_twilio_signature
-from app.relay.live_calls import scenario_or_default
+from app.relay.live_calls import LiveCalls, scenario_or_default
 from app.relay.twiml import hangup_twiml, relay_twiml, say_and_hangup_twiml
 
 logger = logging.getLogger(__name__)
@@ -78,6 +78,8 @@ async def connect_action(request: Request, params: SignedParams) -> Response:
         end_reason=end_reason,
         error_code=params.get("ErrorCode"),
     )
+    calls: LiveCalls = request.app.state.live_calls
+    calls.close(params.get("CallSid") or "", "error" if status == "failed" else "caller_left")
     if status == "failed":
         return _xml(say_and_hangup_twiml(lines.system_trouble))
     if status == "ended":
