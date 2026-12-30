@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator, Mapping
+from contextlib import aclosing
 from typing import Any
 
 from google import genai
@@ -56,12 +57,29 @@ class GeminiClient:
         except Exception as exc:
             raise _as_llm_error(exc) from exc
         finally:
-            # Runs on barge-in cancellation too, so the provider stops generating.
+            # Runs on every exit, barge-in included, so the provider stops generating.
             if isinstance(pieces, AsyncGenerator):
-                await pieces.aclose()
+                async with aclosing(pieces):
+                    await _drop_connection(pieces)
 
     async def aclose(self) -> None:
         await self._client.aio.aclose()
+
+
+async def _drop_connection(pieces: AsyncGenerator[types.GenerateContentResponse]) -> None:
+    """Close the HTTP response now.
+
+    aclose() ends only the SDK's outer generator. The inner ones, which own the connection,
+    sit in a reference cycle and close whenever the garbage collector next runs. Cancelling a
+    pending read unwinds all of them. A finished or cancelled stream ends the loop at once.
+    """
+    while True:
+        read = asyncio.ensure_future(anext(pieces, None))
+        await asyncio.sleep(0)  # start the read, or the cancel would never reach the SDK
+        read.cancel()
+        await asyncio.wait({read})
+        if read.cancelled() or read.exception() or read.result() is None:
+            return
 
 
 def _contents(request: LLMRequest) -> list[types.Content]:

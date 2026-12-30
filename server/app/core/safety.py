@@ -7,7 +7,8 @@ wrongly blocked sentence costs one "bad line" and a missed one is medical advice
 
 import re
 import unicodedata
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
 
 _UNIT = (
     r"(?:mgs?|mcg|mls?|gms?|grams?|milligrams?|micrograms?|millilit(?:er|re)s?|cc|iu"
@@ -43,16 +44,37 @@ _BLOCKED = re.compile(
     r"|\b(?:has|have|had|got|is|are|was|be|its|hes|shes|having|like|with|from|means?)"
     rf" (?:\w+ ){{0,2}}?{_CONDITION}\b(?! (?:vaccines?|injections?|shots?|drops|boosters?|card))"
     r"|\byou should give\b|diagnos"
-    r"|https?:|\bwww\b|\b[a-z0-9-]+\.(?:com|org|net|in|gov)\b"
+    # Any URI scheme, address or host name, whatever its ending. Also "know.He" with the space
+    # missing, which costs one bad line.
+    r"|\b[a-z][a-z0-9+.-]*://|\b(?:mailto|tel|sms|data|javascript):|\bwww\b|\blocalhost\b"
+    r"|[^\W_][\w-]*\.[^\W\d_][\w-]+|\b\d+(?:\.\d+){3}\b|\bdot (?:com|org|net|in|gov|dev|io)\b"
 )
 # A sentence ends at its mark plus a space, so "38." waits to see whether "5" follows.
 _SENTENCE_END = re.compile(r"[.!?\u2026\u0964]+[\"')\u201d\u2019]*\s+")
 
+_STAGE_DIRECTION = re.compile(r"\*[^*]*\*|\([^)]*\)|\[[^\]]*\]")
+
+MAX_SENTENCES = 2
+MAX_SENTENCE_WORDS = 30  # "short": the longest scenario line has 16
+
 _PAUSE_MAX_WORDS = 6
-_PAUSE = re.compile(
-    r"\b(?:pause|step(?:ping)? out|stop (?:the |this )?(?:practice|call|session))\b"
+_REQUEST = (
+    r"(?:(?<!was a )(?<!were a )(?<!had a )(?<!after a )pause(?! in\b)"
+    r"(?! (?:his|her|the|this|your) (?!practice|call|session))"
+    r"|step(?:ping)? out|stop (?:the |this )?(?:practice|call|session))\b"
 )
-_NOT_PAUSE = re.compile(r"\b(?:not|dont|never|without)\b")
+_PAUSE = re.compile(rf"\b{_REQUEST}")
+# Asked outright, so it counts in a clause of any length: STT often drops punctuation.
+_ASKED = re.compile(
+    r"\b(?:please|can we|can i|could we|lets|let us|i (?:want|need) to|i would like to)"
+    rf" (?:\w+ )?{_REQUEST}|\bpause please\b"
+)
+# "don't want to pause", but not "I'm not ready, please pause": the negation must reach the verb.
+_NOT_PAUSE = re.compile(
+    r"\b(?:not|dont|never|without)(?: (?:want|need|have|going|like|to|a|you|us|we|the|please))*"
+    rf" (?:{_REQUEST}|pausing|stopping)"
+)
+_CLAUSE_END = re.compile(r"[.!?,;:\u2026\u0964]+|\b(?:but|so|and)\b")
 
 
 def _plain(text: str) -> str:
@@ -63,35 +85,65 @@ def _plain(text: str) -> str:
     return " ".join(text.split())
 
 
-def is_safe(sentence: str) -> bool:
-    return not _BLOCKED.search(_plain(sentence))
+def is_safe(text: str) -> bool:
+    """Checks the text as written, and with its punctuation removed: "Give him five. Ml."."""
+    plain = _plain(text)
+    joined = " ".join(re.sub(r"[.!?,;:\u2026\u0964]+(?=\s|$)", " ", plain).split())
+    return not (_BLOCKED.search(plain) or _BLOCKED.search(joined))
 
 
 def wants_pause(text: str) -> bool:
-    """A short request to step out, caught without a model so it works when the LLM is down.
+    """A request to step out, caught without a model so it works when the LLM is down.
 
-    Longer turns are left to the tagger's safety.pause_request: "there was a pause in the
-    programme last year" is not a request.
+    Each clause is judged on its own. Anything less direct is left to the tagger's
+    safety.pause_request: "there was a pause in the programme" is not a request.
     """
-    words = _plain(text)
-    short = len(words.split()) <= _PAUSE_MAX_WORDS
-    return short and bool(_PAUSE.search(words)) and not _NOT_PAUSE.search(words)
+    for clause in _CLAUSE_END.split(_plain(text)):
+        words = " ".join(clause.split())
+        short = len(words.split()) <= _PAUSE_MAX_WORDS
+        asked = _ASKED.search(words) or (short and _PAUSE.search(words))
+        if asked and not _NOT_PAUSE.search(words):
+            return True
+    return False
 
 
-async def safe_sentences(pieces: AsyncIterator[str]) -> AsyncGenerator[tuple[str, bool]]:
-    """Whole sentences from streamed text, each with is_safe().
+async def safe_sentences(pieces: AsyncGenerator[str]) -> AsyncGenerator[tuple[str, bool]]:
+    """At most two short sentences from streamed text, each with whether it may be spoken.
 
-    Nothing is released before its sentence is complete and checked. Stops after the first
-    unsafe one: the caller speaks the fixed line instead, and what follows it is lost context.
+    A sentence is released only once it is complete, and is judged together with what was
+    already spoken this turn, so advice split over two sentences is caught. Stops after the
+    first unsafe one, where the caller speaks a fixed line instead. Every exit closes pieces.
     """
-    buffer = ""
-    async for piece in pieces:
-        buffer += piece
-        while end := _SENTENCE_END.search(buffer):
-            sentence, buffer = buffer[: end.end()], buffer[end.end() :]
-            safe = is_safe(sentence)
-            yield sentence, safe
-            if not safe:
-                return
-    if buffer.strip():
-        yield buffer, is_safe(buffer)
+    spoken: list[str] = []
+    raw = buffer = ""
+    async with aclosing(pieces):
+        async for piece in pieces:
+            buffer += piece
+            while end := _SENTENCE_END.search(buffer):
+                sentence, buffer = buffer[: end.end()], buffer[end.end() :]
+                raw += sentence
+                words = _speakable(sentence)
+                if words:
+                    safe = _may_follow(spoken, words, raw)
+                    yield words, safe
+                    spoken.append(words)
+                    if not safe or len(spoken) == MAX_SENTENCES:
+                        return
+    words = _speakable(buffer)
+    if words:
+        yield words, _may_follow(spoken, words, raw + buffer)
+
+
+def _speakable(sentence: str) -> str:
+    """Without stage directions; empty if nothing is left to say ("..." would be silence)."""
+    words = " ".join(_STAGE_DIRECTION.sub("", sentence).split())
+    return words if any(c.isalnum() for c in words) else ""
+
+
+def _may_follow(spoken: list[str], words: str, raw: str) -> bool:
+    # raw too: removing a stage direction can join two halves of a word, or hide one.
+    return (
+        len(words.split()) <= MAX_SENTENCE_WORDS
+        and is_safe(raw)
+        and is_safe(" ".join([*spoken, words]))
+    )

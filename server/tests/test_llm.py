@@ -1,8 +1,10 @@
 """The Gemini adapter against a stubbed SDK, and the fake client other tests use."""
 
 import asyncio
+import json
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import aclosing
 from pathlib import Path
 from typing import Any, cast
 
@@ -139,6 +141,46 @@ def test_cancelling_a_stream_closes_it_and_stays_a_cancellation() -> None:
         with pytest.raises(asyncio.CancelledError):
             await task
         assert sdk.closed
+
+    asyncio.run(run())
+
+
+# The SDK's own aiohttp session class; our strict settings would fail the request on it.
+@pytest.mark.filterwarnings("ignore:Inheritance class AiohttpClientSession:DeprecationWarning")
+def test_stopping_early_drops_the_real_sdk_connection_at_once() -> None:
+    """The real SDK against a local server that never stops talking; nothing leaves the machine."""
+
+    async def run() -> None:
+        dropped = asyncio.Event()
+
+        async def endless(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            await reader.readuntil(b"\r\n\r\n")
+            writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n")
+            text = {"candidates": [{"content": {"role": "model", "parts": [{"text": "Hmm. "}]}}]}
+            event = f"data: {json.dumps(text)}\r\n\r\n".encode()
+            try:
+                while True:
+                    writer.write(event)
+                    await writer.drain()
+                    await asyncio.sleep(0.01)
+            except OSError:
+                dropped.set()
+            finally:
+                writer.close()
+
+        server = await asyncio.start_server(endless, "127.0.0.1", 0)
+        url = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+        client = GeminiClient(
+            genai.Client(api_key="not-a-key", http_options=types.HttpOptions(base_url=url)), "m"
+        )
+        try:
+            async with aclosing(client.stream(REQUEST, timeout_s=2)) as replies:
+                assert (await anext(replies)).text == "Hmm. "
+            async with asyncio.timeout(0.5):
+                await dropped.wait()
+        finally:
+            await client.aclose()
+            server.close()
 
     asyncio.run(run())
 

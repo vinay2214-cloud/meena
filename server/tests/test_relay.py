@@ -57,6 +57,15 @@ def test_the_callers_words_are_never_spoken_back(
         assert ws.receive_json() == _text(line)
 
 
+@pytest.mark.parametrize("words", ["Pause", "I'm not ready. Please pause.", "Pause, 5 ml"])
+def test_pause_ends_the_session_before_anything_is_spoken(
+    client: TestClient, sign: Sign, words: str
+) -> None:
+    with client.websocket_connect("/ws/relay", headers=sign(URL)) as ws:
+        ws.send_json({"type": "prompt", "voicePrompt": words})
+        assert ws.receive_json() == _end("pause")
+
+
 def test_bad_input_speaks_and_keeps_the_call(client: TestClient, sign: Sign) -> None:
     with client.websocket_connect("/ws/relay", headers=sign(URL)) as ws:
         ws.send_text("{not json")
