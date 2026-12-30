@@ -35,11 +35,17 @@ describe("ReportBody", () => {
   it("marks the interrupted turn and gives the trust line a text equivalent", () => {
     const out = html();
     expect(out).toContain("✂ you cut in");
-    expect(out).toMatch(/Trust went from .*39.* to .*46/);
+    // Starts at trust_start (30), not the first turn's trust (39); 43.5 rounds to 44.
+    expect(out).toMatch(/Trust went from .*>30<.* to .*>44</);
   });
 
   it("scales the sparkline to the data, so small changes are visible", () => {
-    const ys = sparklinePoints([{ trust: 39 }, { trust: 49 }, { trust: 39 }]).split(" ").map((p) => Number(p.split(",")[1]));
+    const ys = sparklinePoints([39, 49, 39]).split(" ").map((p) => Number(p.split(",")[1]));
     expect(ys[0]! - ys[1]!).toBeGreaterThan(15);
+  });
+
+  it("says so when no strength was tagged, instead of inventing one", () => {
+    const out = html({ ...MOCK_REPORT, strength: null });
+    expect(out).toContain("No helpful moment was tagged in this call.");
   });
 });

@@ -121,6 +121,7 @@ for (const [schemaFile, outFile, constName] of [
   ["sse-event.schema.json", "sse-event.ts", "sseEventSchema"],
   ["turn-tags.schema.json", "turn-tags.ts", null],
   ["voice-token.schema.json", "voice-token.ts", "voiceTokenSchema"],
+  ["report.schema.json", "report.ts", "reportSchema"],
 ]) {
   const schema = JSON.parse(readFileSync(join(contractsDir, schemaFile), "utf8"));
   if (schema.type !== "object" || !schema.title) {
@@ -136,16 +137,31 @@ for (const [schemaFile, outFile, constName] of [
   outputs.push([outFile, `${banner(`contracts/${schemaFile}`)}\n${body}${literal}`]);
 }
 
-// Mock replay fixture: each NDJSON line kept verbatim so the app parses it like live SSE data.
-const fixtureSource = "contracts/examples/sse-stream.ndjson";
-const lines = readFileSync(join(contractsDir, "examples", "sse-stream.ndjson"), "utf8")
-  .split("\n")
-  .map((l) => l.trim())
-  .filter(Boolean);
-outputs.push([
-  "sse-stream.fixture.ts",
-  `${banner(fixtureSource)}\nexport const sseStreamFixture: readonly string[] = ${JSON.stringify(lines, null, 2)};\n`,
-]);
+// Mock replay fixtures: each NDJSON line kept verbatim so the app parses it like live data.
+for (const [example, outFile, constName] of [
+  ["sse-stream.ndjson", "sse-stream.fixture.ts", "sseStreamFixture"],
+]) {
+  const lines = readFileSync(join(contractsDir, "examples", example), "utf8")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  outputs.push([
+    outFile,
+    `${banner(`contracts/examples/${example}`)}\nexport const ${constName}: readonly string[] = ${JSON.stringify(lines, null, 2)};\n`,
+  ]);
+}
+
+// JSON examples for the mocks, typed against their schema so tsc catches a mismatch. One line
+// each: they are data, checked by tsc and `pnpm check:contracts`, not code to review.
+for (const [example, outFile, typeFile, typeName, constName] of [
+  ["report.example.json", "report.example.ts", "report", "CallReport", "reportExample"],
+]) {
+  const value = JSON.parse(readFileSync(join(contractsDir, "examples", example), "utf8"));
+  outputs.push([
+    outFile,
+    `${banner(`contracts/examples/${example}`)}\nimport type { ${typeName} } from "./${typeFile}";\n\nexport const ${constName}: ${typeName} = ${JSON.stringify(value)};\n`,
+  ]);
+}
 
 // Fact sources for the fact badges (read-only use of content/fact_sheet.yaml). A strict reader for
 // the sheet's flat list shape; any other line in the `facts:` block is an error, not a guess.
