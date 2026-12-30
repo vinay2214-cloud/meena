@@ -7,6 +7,7 @@ persona:
   child: "boy, 16 months"
   setting: "village in Andhra Pradesh"
 trust_start: 25
+can_agree: false   # code never lets her agree here; respecting her decision is the success
 opening_line: "I have decided, not this time."
 primary_concern: "She has decided to decline today."
 secondary_concern: "She heard a rumour and a bad story from a neighbour."

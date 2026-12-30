@@ -4,7 +4,7 @@ Model output is untrusted text: callers validate it before it can affect state o
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
@@ -59,8 +59,10 @@ class LLMClient(Protocol):
         """The whole reply, never empty, within timeout_s."""
         ...
 
-    def stream(self, request: LLMRequest, *, timeout_s: float) -> AsyncIterator[LLMReply]:
+    def stream(self, request: LLMRequest, *, timeout_s: float) -> AsyncGenerator[LLMReply]:
         """Pieces as they arrive. timeout_s bounds each wait: the first piece and every gap.
+
+        Close it (contextlib.aclosing) when stopping early, so the provider stops generating.
 
         May fail after some pieces were already yielded (and spoken).
         """

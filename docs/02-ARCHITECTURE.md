@@ -72,7 +72,7 @@ Principle: **model proposes, code disposes.** The LLM tags what happened and spe
 t0  Twilio STT final → WS {type:"prompt", voicePrompt, last:true, lang}
 t1  SafetyGate.pre(): pause? profanity/abuse? empty? → short-circuit
 t2  send filler text (preemptible) if tagger+TTFT > 700 ms timer fires
-t3  Tagger(prompt, last 3 turns, state summary) → TurnTags (≤ 350 ms target)
+t3  Tagger(prompt, Meena's last line, state summary) → TurnTags (≤ 350 ms target)
 t4  StateEngine.apply(tags) → new trust, stance, outcome?, directive
 t5  FactChecker.apply(tags.fact_claims) → verdicts → StateEngine adjustments
 t6  Persona.stream(directive, scenario, memory, history) → tokens
@@ -98,7 +98,7 @@ On `{"type":"interrupt","utteranceUntilInterrupt":"…"}`:
 ### Failures
 | Failure | Behaviour |
 |---|---|
-| Tagger error/timeout | Retry once (200 ms budget); else heuristic tags `[]` and neutral stance, continue |
+| Tagger error/timeout | 1.5 s in total, covered by a filler. Retry once after about 100 ms, only if the first try failed in the first half of that time; a timeout is not retried. Else tags `[]`: trust and stance unchanged, continue |
 | Persona error/timeout (> 4 s) | Fixed phrase from `fallbacks.yaml`; count error |
 | 3 consecutive errors | Pause script: disclose problem, offer handoff or try again later, send recap |
 | WebSocket drop | `applicationReconnect=true`; resume session by `callSid`; if no reconnect in 10 s, end |

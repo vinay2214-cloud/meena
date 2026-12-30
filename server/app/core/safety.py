@@ -7,7 +7,7 @@ wrongly blocked sentence costs one "bad line" and a missed one is medical advice
 
 import re
 import unicodedata
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 
 _UNIT = r"(?:mgs?|mls?|milligrams?|millilit(?:er|re)s?|degrees?|celsius|centigrade|fahrenheit)"
 _BLOCKED = re.compile(
@@ -52,7 +52,7 @@ def wants_pause(text: str) -> bool:
     return short and bool(_PAUSE.search(words)) and not _NOT_PAUSE.search(words)
 
 
-async def safe_sentences(pieces: AsyncIterator[str]) -> AsyncIterator[tuple[str, bool]]:
+async def safe_sentences(pieces: AsyncIterator[str]) -> AsyncGenerator[tuple[str, bool]]:
     """Whole sentences from streamed text, each with is_safe().
 
     Nothing is released before its sentence is complete and checked. Stops after the first

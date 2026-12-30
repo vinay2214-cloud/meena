@@ -38,7 +38,7 @@ class GeminiClient:
             raise LLMError("empty")
         return reply
 
-    async def stream(self, request: LLMRequest, *, timeout_s: float) -> AsyncIterator[LLMReply]:
+    async def stream(self, request: LLMRequest, *, timeout_s: float) -> AsyncGenerator[LLMReply]:
         pieces: AsyncIterator[types.GenerateContentResponse] | None = None
         spoke = False
         try:

@@ -1,7 +1,7 @@
 """Scripted LLM client for tests. Nothing here, or in any test, reaches a real model."""
 
 import asyncio
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncGenerator, Iterable
 
 from app.llm.base import LLMError, LLMReply, LLMRequest
 
@@ -21,7 +21,7 @@ class FakeLLM:
         pieces = [piece.text async for piece in self.stream(request, timeout_s=timeout_s)]
         return LLMReply("".join(pieces))
 
-    async def stream(self, request: LLMRequest, *, timeout_s: float) -> AsyncIterator[LLMReply]:
+    async def stream(self, request: LLMRequest, *, timeout_s: float) -> AsyncGenerator[LLMReply]:
         self.requests.append(request)
         for step in self._scripts.pop(0):
             if isinstance(step, LLMError):

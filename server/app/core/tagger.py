@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 # Both attempts together. The session (S7) covers the wait with a filler.
 DEADLINE_S = 1.5
-MIN_RETRY_S = 0.2
+RETRY_WAIT_S = 0.1
 MAX_OUTPUT_TOKENS = 600
 
 # From docs/03 section 3.
@@ -55,6 +55,8 @@ Codes:
 Rules:
 - Label only what the trainee said in THIS turn. Use exact short evidence quotes (at most 12 words).
 - Do not infer intent. If unsure, omit the code.
+- INFO_WITH_CONSENT: label one or two plain points even if you cannot see that she agreed to \
+hear them; code checks for permission.
 - fact_claims: only when the trainee states something matching a fact in FACTS; stance is \
 contradicts if it conflicts with that fact. Quote the words as evidence.
 - promises: only explicit commitments by the trainee, in the trainee's exact words.
@@ -94,15 +96,17 @@ class Tagger:
         self._schema = TurnTags.model_json_schema()
 
     async def tag(self, text: str, context: TurnContext) -> Tagging:
-        """Never raises for a bad or missing reply. One retry, if there is time for it."""
+        """Never raises for a bad or missing reply. One retry, only after a fast failure."""
         request = self._request(text, context)
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + self._deadline_s
+        started = loop.time()
         spent = Usage(0, 0)
         for attempt in (1, 2):
-            left = deadline - loop.time()
-            if attempt == 2 and left < MIN_RETRY_S:
-                break
+            if attempt == 2:
+                if loop.time() - started > self._deadline_s / 2:
+                    break  # a slow failure: a second try would not finish in time
+                await asyncio.sleep(RETRY_WAIT_S)
+            left = started + self._deadline_s - loop.time()
             try:
                 reply = await self._llm.generate(request, timeout_s=left)
                 if reply.usage:
