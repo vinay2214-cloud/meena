@@ -212,6 +212,30 @@ class TextSessionResponse(_Contract):
     browser_id: str = Field(pattern=r"^[0-9a-f]{32}\.[0-9a-f]{64}$")
 
 
+# contracts/text-chat.schema.json: what the browser sends on /ws/text.
+class UserText(_Contract):
+    text: str = Field(min_length=1, max_length=500)
+
+
+class Nothing(_Contract):
+    pass
+
+
+class Frame[TypeT: str, DataT: _Contract](_Contract):
+    v: Literal[1]
+    type: TypeT
+    data: DataT
+
+
+UserFrame = Annotated[
+    Frame[Literal["user.message"], UserText]
+    | Frame[Literal["user.pause"], Nothing]
+    | Frame[Literal["user.end"], Nothing],
+    Field(discriminator="type"),
+]
+USER_FRAME: TypeAdapter[UserFrame] = TypeAdapter(UserFrame)
+
+
 # contracts/turn-tags.schema.json: what the tagger model may say about one trainee turn.
 class EventTag(_Contract):
     code: TaggerCode

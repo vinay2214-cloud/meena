@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from app.contracts_models import SSE_EVENT, TextSessionResponse, TurnTags
+from app.contracts_models import SSE_EVENT, USER_FRAME, TextSessionResponse, TurnTags
 
 CONTRACTS = Path(__file__).parents[2] / "contracts"
 SCHEMA = json.loads((CONTRACTS / "sse-event.schema.json").read_text())
@@ -162,10 +162,19 @@ def test_new_shapes_are_accepted(event_type: str, data: dict[str, Any]) -> None:
     assert SSE_EVENT.validate_json(json.dumps(event)).type == event_type
 
 
-def test_text_session_model_matches_contract() -> None:
+def test_text_models_match_their_contracts() -> None:
     session = json.loads((CONTRACTS / "text-session.schema.json").read_text())
     model = TextSessionResponse.model_json_schema()
     assert model["required"] == session["required"]
     for name, field in session["properties"].items():
         ours = {k: v for k, v in model["properties"][name].items() if k != "title"}
         assert ours == {k: v for k, v in field.items() if k != "description"}
+
+    chat = json.loads((CONTRACTS / "text-chat.schema.json").read_text())
+    frames = {b["properties"]["type"]["const"]: b["properties"]["data"] for b in chat["oneOf"]}
+    del frames["error"]  # sent, not received; tests/test_text_twin.py checks it
+    schema = USER_FRAME.json_schema()
+    for kind, ref in schema["discriminator"]["mapping"].items():
+        data = _plain({"$ref": ref}, schema["$defs"])["properties"]["data"]
+        assert {"properties": {}, **frames.pop(kind)} == {"properties": {}, **data}
+    assert frames == {}
