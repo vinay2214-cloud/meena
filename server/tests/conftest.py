@@ -27,6 +27,12 @@ IDENTITY = "trainee_" + "4" * 16
 Sign = Callable[..., dict[str, str]]
 
 
+@pytest.fixture(autouse=True)
+def no_live_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An app built without a scripted model must not check its key with the real provider."""
+    monkeypatch.setattr("app.main.create_llm_client", lambda _settings: SteadyLLM())
+
+
 @pytest.fixture
 def settings() -> Settings:
     return Settings.from_env(ENV)

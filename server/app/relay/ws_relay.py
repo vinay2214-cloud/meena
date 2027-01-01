@@ -7,6 +7,7 @@ the call's time limit, and reconnects. The caller's words are never logged or sp
 import asyncio
 import json
 import logging
+import re
 from collections.abc import Mapping
 from contextlib import aclosing
 from typing import Any
@@ -53,6 +54,12 @@ class InboundMessage(BaseModel):
     digit: str = ""
     heard: str = Field(default="", alias="utteranceUntilInterrupt")
     heard_ms: int = Field(default=0, alias="durationUntilInterruptMs")
+    description: str = ""
+
+    def error_code(self) -> int | None:
+        """Twilio puts the code inside free text, which is not logged: it can quote our words."""
+        found = re.search(r"\b[1-6]\d{4}\b", self.description)
+        return int(found[0]) if found else None
 
 
 def parse(raw: str) -> InboundMessage | None:
@@ -114,7 +121,7 @@ class Connection:
         receive: asyncio.Future[Any] | None = None
         try:
             if resumed and self._live.turn_lost:
-                await self._say(self._lines.bad_line)  # "can you say that again?"
+                await self._say(self._lines.bad_line, "reconnect")  # "can you say that again?"
             self._live.turn_lost = False
             end = await self._handle(first)
             while end is None:
@@ -147,9 +154,9 @@ class Connection:
     async def _handle(self, message: InboundMessage | None) -> EndReason | None:
         """React to one frame. Returns a reason if the call must end now."""
         if message is None:
-            await self._say(self._lines.bad_line)
+            await self._say(self._lines.bad_line, "malformed")
         elif message.type == "error":
-            await self._say(self._lines.system_trouble)
+            await self._say(self._lines.system_trouble, "twilio_error", code=message.error_code())
         elif message.type == "dtmf" and message.digit == PAUSE_DIGIT:
             return "pause"
         elif message.type == "interrupt":
@@ -165,7 +172,7 @@ class Connection:
             if not message.last or self._session.ended:
                 return None
             if not words:
-                await self._say(self._lines.bad_line)
+                await self._say(self._lines.bad_line, "blank_prompt")
                 return None
             await self._cancel_turn()
             self._turn = asyncio.create_task(self._answer(words))
@@ -192,11 +199,12 @@ class Connection:
             raise
         except Exception:
             logger.exception("relay.handler_error")
-            await self._say(self._lines.system_trouble)
+            await self._say(self._lines.system_trouble, "handler_error")
 
-    async def _say(self, line: str) -> None:
+    async def _say(self, line: str, reason: str, code: int | None = None) -> None:
         """A fixed line, unless Meena is already answering."""
         if self._turn is None and self._session.ended is None:
+            log_event(logger, "relay.fixed_line", reason=reason, code=code)
             await _speak(self._ws, line)
             self._live.spoke(line, self._now())
 
@@ -234,7 +242,9 @@ class Connection:
             return "idle"
         if live.nudges < len(NUDGE_AFTER_SECONDS) and quiet >= NUDGE_AFTER_SECONDS[live.nudges]:
             live.nudges += 1
-            await self._say(self._lines.nudge_1 if live.nudges == 1 else self._lines.nudge_2)
+            await self._say(
+                self._lines.nudge_1 if live.nudges == 1 else self._lines.nudge_2, "silence"
+            )
         return None
 
 

@@ -38,6 +38,9 @@ class FakeLLM:
                 self.cancelled += 1
                 raise
 
+    async def verify(self) -> None:
+        pass
+
     async def aclose(self) -> None:
         pass
 

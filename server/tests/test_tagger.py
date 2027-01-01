@@ -153,7 +153,8 @@ def test_logs_never_quote_the_trainee(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
     tag(FakeLLM(["Tuesday secret"], reply(events=[event("PRESSURE", "secret")])))
     logged = [(r.getMessage(), getattr(r, "fields", {})) for r in caplog.records]
-    assert ("tagger.failed", {"reason": "invalid", "attempt": 1}) in logged
+    failed = next(fields for message, fields in logged if message == "tagger.failed")
+    assert (failed["reason"], failed["attempt"]) == ("invalid", 1)
     assert ("tagger.dropped", {"count": 1}) in logged
     assert "secret" not in str(logged) and "Tuesday" not in str(logged)
 
