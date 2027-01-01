@@ -9,8 +9,9 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import sse, voice_token
+from app.api import sse, text_twin, voice_token
 from app.api.sse import ConnectionSlots
+from app.api.text_twin import TextSessions
 from app.content import load_fixed_lines
 from app.core.facts import load_facts
 from app.core.persona import Persona
@@ -92,6 +93,10 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
     app.state.scenarios = load_scenarios()
     app.state.llm = llm or create_llm_client(app.state.settings)
     app.state.live_calls = LiveCalls(_session_factory(app))
+    app.state.text_sessions = TextSessions()
+    app.state.text_limiter = SlidingWindowLimiter(
+        limit=app.state.settings.rate_limit_text_sessions_per_ip_hour, window_seconds=3600
+    )
     app.state.sse_slots = ConnectionSlots(app.state.settings.sse_max_connections)
     app.state.token_limiter = SlidingWindowLimiter(
         limit=app.state.settings.rate_limit_browser_calls_per_ip_hour, window_seconds=3600
@@ -99,7 +104,8 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
     app.add_middleware(
         CORSMiddleware,
         allow_origins=app.state.settings.web_origins,
-        allow_methods=["GET"],
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type", "X-Browser-Id"],
         allow_credentials=False,
     )
     app.add_exception_handler(InvalidSignatureError, _invalid_signature)
@@ -108,4 +114,5 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
     app.include_router(ws_relay.router)
     app.include_router(sse.router)
     app.include_router(voice_token.router)
+    app.include_router(text_twin.router)
     return app

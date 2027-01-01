@@ -15,6 +15,7 @@ ALLOWED = {
     "/healthz",
     "/twiml",
     "/connect-action",
+    "/api/text/session",
     "/ws/relay",
     "/sse/calls/{call_id}",
     "/api/voice/token",

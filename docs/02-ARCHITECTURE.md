@@ -153,14 +153,14 @@ Adapters: **SQLite** (default, always built) and **Twilio Conversation Memory/Or
 | Control | Setting |
 |---|---|
 | Public routes | `/twiml` (signed), `/api/voice/token` (rate-limited), `/ws/text` (rate-limited), static web |
-| CORS | Exact origins in `WEB_ORIGINS` (default `http://localhost:3000`); no credentials, no wildcard. `GET` only today; S8, S9 and S11 add `POST`, `DELETE` and the headers `Content-Type`, `X-Browser-Id`, `Authorization` |
+| CORS | Exact origins in `WEB_ORIGINS` (default `http://localhost:3000`); no credentials, no wildcard. `GET` and `POST`, with the headers `Content-Type` and `X-Browser-Id`; S9 and S11 add `DELETE` and `Authorization` |
 | Outbound | **None**. No `/api/call` route. Geo Permissions: outbound voice off; inbound as needed |
 | Token | Voice SDK AccessToken, TTL 10 min, `VoiceGrant(outgoing_application_sid=…, incoming_allow=False)`, random identity |
 | Limits | 3 browser calls/IP/hour, 40 calls/day global (configurable), `MAX_CALL_SECONDS=240` |
 | Budget | `MONTHLY_BUDGET_USD` (default 10) per calendar month in UTC; see "Monthly budget" below. Twilio usage triggers as a backstop |
-| Kill switch | `KILL_SWITCH=1` env or admin toggle (DB flag); both channels respond with "demo busy; use the text twin or watch the video" |
+| Kill switch | `KILL_SWITCH=1` env or admin toggle (DB flag); phone and browser calls respond with "demo busy; use the text twin or watch the video" |
 | Twilio | **Main account** (no subaccount) with scoped API key; geo permissions; signature validation; no secrets in repo |
-| Text twin | Same pipeline, no Twilio cost, always available as testing fallback |
+| Text twin | Same pipeline, no Twilio cost, always available as testing fallback: the kill switch leaves it open, the budget closes it. 10 sessions/IP/hour |
 
 ### Monthly budget (built in S11; not enforced yet)
 - **Spend:** each call's estimated cost (Twilio minutes plus LLM tokens) is added to the `usage` row for its UTC day. Month spend is the sum of the rows from the 1st of the current UTC month. A new month starts at zero; nothing is reset by hand.

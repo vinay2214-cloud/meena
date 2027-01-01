@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from app.contracts_models import SSE_EVENT, TurnTags
+from app.contracts_models import SSE_EVENT, TextSessionResponse, TurnTags
 
 CONTRACTS = Path(__file__).parents[2] / "contracts"
 SCHEMA = json.loads((CONTRACTS / "sse-event.schema.json").read_text())
@@ -160,3 +160,12 @@ def test_events_outside_the_contract_are_rejected(event_type: str, data: dict[st
 def test_new_shapes_are_accepted(event_type: str, data: dict[str, Any]) -> None:
     event = {"v": 1, "call_id": "c", "ts": "2026-12-22T00:00:00Z", "type": event_type, "data": data}
     assert SSE_EVENT.validate_json(json.dumps(event)).type == event_type
+
+
+def test_text_session_model_matches_contract() -> None:
+    session = json.loads((CONTRACTS / "text-session.schema.json").read_text())
+    model = TextSessionResponse.model_json_schema()
+    assert model["required"] == session["required"]
+    for name, field in session["properties"].items():
+        ours = {k: v for k, v in model["properties"][name].items() if k != "title"}
+        assert ours == {k: v for k, v in field.items() if k != "description"}
