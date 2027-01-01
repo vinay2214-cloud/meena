@@ -1,6 +1,7 @@
 """FastAPI application factory. Run with: uvicorn app.main:create_app --factory"""
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
@@ -21,15 +22,17 @@ from app.infra.budget import NoBudget
 from app.infra.db import migrate
 from app.infra.errors import error_response
 from app.infra.limits import SlidingWindowLimiter
-from app.infra.logging import configure_logging
+from app.infra.logging import configure_logging, log_event
 from app.infra.settings import Settings
 from app.infra.sse_bus import EventBus
 from app.infra.twilio_signature import InvalidSignatureError
-from app.llm.base import LLMClient
+from app.llm.base import LLMClient, LLMError, LLMRejectedError, failure_fields
 from app.llm.factory import create_llm_client
 from app.relay import routes, ws_relay
 from app.relay.live_calls import LiveCalls
 from app.relay.twiml import LANGUAGE
+
+logger = logging.getLogger(__name__)
 
 
 async def _invalid_signature(_request: Request, _exc: Exception) -> JSONResponse:
@@ -66,6 +69,14 @@ def _session_factory(app: FastAPI) -> Callable[[str, Scenario], CallSession]:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Before serving: a failed migration stops startup.
     await asyncio.to_thread(migrate, app.state.settings.database_path)
+    try:
+        await app.state.llm.verify()
+    except LLMRejectedError as rejected:
+        log_event(logger, "startup.llm_rejected", level=logging.CRITICAL, detail=str(rejected))
+        raise
+    except LLMError as error:  # an outage must not stop a restart: calls have fallbacks
+        why = failure_fields(error.reason, error.usage, error.cause)
+        log_event(logger, "startup.llm_unverified", level=logging.WARNING, **why)
     yield
     await app.state.llm.aclose()
 

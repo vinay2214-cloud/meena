@@ -5,7 +5,7 @@ Model output is untrusted text: callers validate it before it can affect state o
 
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator, Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any, Literal, Protocol
 
 Role = Literal["user", "assistant"]
@@ -20,6 +20,16 @@ class Usage:
     output_tokens: int
 
 
+@dataclass(frozen=True)
+class Cause:
+    """Why a provider call failed, in codes that are safe to log. Never provider text."""
+
+    error: str | None = None  # exception class
+    http_status: int | None = None
+    code: str | None = None  # the provider's own error code, such as NOT_FOUND
+    finish_reason: str | None = None
+
+
 class LLMError(Exception):
     """The only exception an LLMClient raises, so callers have one path to a fixed line.
 
@@ -27,10 +37,17 @@ class LLMError(Exception):
     quote the prompt.
     """
 
-    def __init__(self, reason: Failure, usage: Usage | None = None) -> None:
+    def __init__(
+        self, reason: Failure, usage: Usage | None = None, cause: Cause | None = None
+    ) -> None:
         super().__init__(reason)
         self.reason: Failure = reason
         self.usage = usage
+        self.cause = cause or Cause()
+
+
+class LLMRejectedError(Exception):
+    """The provider refuses our key or model, so no call can work. Stops startup."""
 
 
 @dataclass(frozen=True)
@@ -54,6 +71,7 @@ class LLMReply:
 
     text: str
     usage: Usage | None = None  # in a stream, the latest running total
+    finish_reason: str | None = None  # in a stream, on the last piece
 
 
 class LLMClient(Protocol):
@@ -70,7 +88,26 @@ class LLMClient(Protocol):
         """
         ...
 
+    async def verify(self) -> None:
+        """Raises LLMRejectedError if the key or model is refused. Free, and generates nothing.
+
+        Any other failure raises LLMError: the provider may be back by the first call.
+        """
+        ...
+
     async def aclose(self) -> None: ...
+
+
+def failure_fields(
+    reason: str, usage: Usage | None = None, cause: Cause | None = None
+) -> dict[str, object]:
+    """What to log about a failed model call: codes and counts, never any text."""
+    return {
+        "reason": reason,
+        **asdict(cause or Cause()),
+        "input_tokens": usage.input_tokens if usage else None,
+        "output_tokens": usage.output_tokens if usage else None,
+    }
 
 
 async def next_piece[T](pieces: AsyncIterator[T], timeout_s: float) -> T | None:

@@ -14,7 +14,16 @@ from google import genai
 from google.genai import errors, types
 
 from app.infra.settings import GEMINI_MODEL, Settings
-from app.llm.base import LLMClient, LLMError, LLMReply, LLMRequest, Message, Usage
+from app.llm.base import (
+    Cause,
+    LLMClient,
+    LLMError,
+    LLMRejectedError,
+    LLMReply,
+    LLMRequest,
+    Message,
+    Usage,
+)
 from app.llm.factory import create_llm_client
 from app.llm.gemini_client import GeminiClient
 from tests.conftest import ENV
@@ -22,6 +31,7 @@ from tests.fakes import HANG, FakeLLM
 
 REQUEST = LLMRequest("Be Meena.", (Message("user", "Hi"), Message("assistant", "Yes?")), 80, 0.7)
 APP = Path(__file__).parents[1] / "app"
+GONE = {"error": {"status": "NOT_FOUND", "message": "caller said private words"}}
 SDK_ERROR = errors.ServerError(503, {"error": {"message": "caller said private words"}})
 
 
@@ -55,6 +65,9 @@ class StubSdk:
         self.kwargs = kwargs
         return await anext(self._play())
 
+    async def get(self, **_kwargs: Any) -> Any:
+        return await anext(self._play())
+
     async def generate_content_stream(self, **kwargs: Any) -> AsyncIterator[Any]:
         self.kwargs = kwargs
         return self._play()
@@ -79,7 +92,7 @@ def test_generate_maps_request_and_usage() -> None:
     schema = {"type": "object"}
     request = LLMRequest(REQUEST.system, REQUEST.messages, 80, json_schema=schema)
     reply = asyncio.run(client.generate(request, timeout_s=1))
-    assert reply == LLMReply('{"events": []}', Usage(input_tokens=9, output_tokens=5))
+    assert reply == LLMReply('{"events": []}', Usage(input_tokens=9, output_tokens=5), "STOP")
     config = sdk.kwargs["config"]
     assert sdk.kwargs["model"] == "test-model"
     assert [content.role for content in sdk.kwargs["contents"]] == ["user", "model"]
@@ -90,7 +103,7 @@ def test_generate_maps_request_and_usage() -> None:
 
 def test_stream_yields_pieces_in_order_and_asks_for_plain_text() -> None:
     client, sdk = gemini(piece("He had "), piece("fever."), piece(None, "STOP"))
-    assert [reply.text for reply in asyncio.run(collect(client))] == ["He had ", "fever."]
+    assert [reply.text for reply in asyncio.run(collect(client))] == ["He had ", "fever.", ""]
     assert sdk.kwargs["config"].response_mime_type is None
     assert sdk.kwargs["config"].temperature == 0.7
 
@@ -181,6 +194,53 @@ def test_a_refused_connection_fails_fast(monkeypatch: pytest.MonkeyPatch) -> Non
 
     with pytest.raises(LLMError, match="unavailable"):  # "timeout" means the SDK was waiting
         asyncio.run(run())
+
+
+@pytest.mark.parametrize("call", [generate, collect])
+@pytest.mark.parametrize(
+    ("step", "cause"),
+    [
+        (errors.ClientError(404, GONE), Cause("ClientError", 404, "NOT_FOUND")),
+        (errors.ClientError(429, {"status": "x" * 50}), Cause("ClientError", 429)),
+        (OSError("caller said private words"), Cause("OSError")),
+        (piece(None, "MAX_TOKENS"), Cause(finish_reason="MAX_TOKENS")),
+        (piece("Take ", "SAFETY"), Cause(finish_reason="SAFETY")),
+    ],
+)
+def test_an_error_says_why_in_codes_only(
+    call: Callable[[LLMClient], Awaitable[object]], step: Any, cause: Cause
+) -> None:
+    async def run() -> None:
+        await call(gemini(step)[0])
+
+    with pytest.raises(LLMError) as caught:
+        asyncio.run(run())
+    assert caught.value.cause == cause and "private" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("step", "error"),
+    [
+        (errors.ClientError(404, GONE), "404 NOT_FOUND"),
+        (errors.ClientError(400, {"error": {"status": "INVALID_ARGUMENT"}}), "400"),
+        (types.Model(supported_actions=["embedContent"]), "cannot generate text"),
+    ],
+)
+def test_a_refused_key_or_model_is_rejected(step: Any, error: str) -> None:
+    with pytest.raises(LLMRejectedError) as caught:
+        asyncio.run(gemini(step)[0].verify())
+    assert error in str(caught.value)
+    assert "GEMINI_MODEL='test-model'" in str(caught.value)
+
+
+@pytest.mark.parametrize("step", [errors.ClientError(429, {}), SDK_ERROR, OSError()])
+def test_an_outage_is_not_a_rejection(step: Any) -> None:
+    with pytest.raises(LLMError):
+        asyncio.run(gemini(step)[0].verify())
+
+
+def test_an_accepted_model_passes() -> None:
+    asyncio.run(gemini(types.Model(supported_actions=["generateContent"]))[0].verify())
 
 
 def test_a_stall_mid_stream_times_out_after_the_first_piece() -> None:

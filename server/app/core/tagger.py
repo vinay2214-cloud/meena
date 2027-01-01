@@ -17,7 +17,7 @@ from pydantic import ValidationError
 from app.contracts_models import Stance, TaggerCode, TurnTags
 from app.core.facts import known_claims
 from app.infra.logging import log_event
-from app.llm.base import LLMClient, LLMError, LLMRequest, Message, Usage
+from app.llm.base import Cause, LLMClient, LLMError, LLMRequest, Message, Usage, failure_fields
 
 logger = logging.getLogger(__name__)
 
@@ -113,14 +113,14 @@ class Tagger:
                 tags = TurnTags.model_validate_json(reply.text)
             except LLMError as exc:
                 spent = _add(spent, exc.usage)  # blocked and empty replies are billed too
-                reason: str = exc.reason
+                why = failure_fields(exc.reason, exc.usage, exc.cause)
             except ValidationError:
-                reason = "invalid"  # never log the reply: it quotes the trainee
+                # Never log the reply: it quotes the trainee.
+                cause = Cause("ValidationError", finish_reason=reply.finish_reason)
+                why = failure_fields("invalid", reply.usage, cause)
             else:
                 return Tagging(self._checked(tags, text), True, spent)
-            log_event(
-                logger, "tagger.failed", level=logging.WARNING, reason=reason, attempt=attempt
-            )
+            log_event(logger, "tagger.failed", level=logging.WARNING, attempt=attempt, **why)
         return Tagging(TurnTags(events=[]), False, spent)
 
     def _request(self, text: str, context: TurnContext) -> LLMRequest:

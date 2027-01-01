@@ -5,6 +5,7 @@ gives a fixed line, never silence.
 """
 
 import json
+import logging
 import re
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
@@ -15,8 +16,20 @@ from app.content import FixedLines
 from app.core.safety import safe_sentences
 from app.core.scenario import Scenario
 from app.core.state_engine import CallState, Directive
-from app.llm.base import LLMClient, LLMError, LLMRequest, Message
+from app.infra.logging import log_event
+from app.llm.base import (
+    Cause,
+    LLMClient,
+    LLMError,
+    LLMReply,
+    LLMRequest,
+    Message,
+    Usage,
+    failure_fields,
+)
 from app.memory.base import MemorySnapshot
+
+logger = logging.getLogger(__name__)
 
 MAX_OUTPUT_TOKENS = 120
 HISTORY_MESSAGES = 12
@@ -66,6 +79,25 @@ class Line:
     source: Source  # anything but "model" is a fixed line
 
 
+class _Seen:
+    """Passes the model's text on, and keeps what a log line may say about it."""
+
+    def __init__(self) -> None:
+        self.usage: Usage | None = None
+        self.cause = Cause()
+
+    async def texts(self, replies: AsyncGenerator[LLMReply]) -> AsyncGenerator[str]:
+        async for reply in replies:
+            self.usage = reply.usage or self.usage
+            if reply.finish_reason:
+                self.cause = Cause(finish_reason=reply.finish_reason)
+            yield reply.text
+
+
+def _log_fallback(fields: dict[str, object]) -> None:
+    log_event(logger, "persona.fallback", level=logging.WARNING, **fields)
+
+
 class Persona:
     def __init__(self, llm: LLMClient, lines: FixedLines, *, timeout_s: float) -> None:
         self._llm = llm
@@ -89,19 +121,24 @@ class Persona:
         fallback = self._lines.time_close if directive == "end_call" else self._lines.bad_line
         request = build_request(scenario, state, directive, history, memory)
         spoke = False
+        seen = _Seen()
         async with aclosing(self._llm.stream(request, timeout_s=self._timeout_s)) as replies:
             try:
-                sentences = safe_sentences(piece.text async for piece in replies)
+                sentences = safe_sentences(seen.texts(replies))
                 async with aclosing(sentences):
                     async for words, safe in sentences:
                         if not safe:
+                            _log_fallback(failure_fields("filter_trip", seen.usage, seen.cause))
                             yield Line(fallback, "filter_trip")
                             return
                         yield Line(words, "model")
                         spoke = True
-            except LLMError:
+                why = failure_fields("nothing_to_say", seen.usage, seen.cause)
+            except LLMError as exc:
                 spoke = False
+                why = failure_fields(exc.reason, exc.usage or seen.usage, exc.cause)
         if not spoke:
+            _log_fallback(why)
             yield Line(fallback, "error")
 
 
