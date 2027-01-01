@@ -100,15 +100,15 @@ On `{"type":"interrupt","utteranceUntilInterrupt":"…"}`:
 ### Failures
 | Failure | Behaviour |
 |---|---|
-| Tagger error/timeout | 1.5 s in total, covered by a filler. Retry once after about 100 ms, only if the first try failed in the first half of that time; a timeout is not retried. Else tags `[]`: trust and stance unchanged, continue |
+| Tagger error/timeout | 4 s in total (1.5 s until the 1 Jan live test, where half of the good replies were slower), covered by fillers. Retry once after about 100 ms, only if the first try failed in the first half of that time; a timeout or a refusal (4xx) is not retried. Else tags `[]`: trust and stance unchanged, continue |
 | Key or model refused by the provider | The server does not start, and says which setting to fix (`startup.llm_rejected`). A provider outage at startup is only logged |
-| Persona error/timeout (> 4 s) | Fixed phrase from `fallbacks.yaml`; count error |
+| Persona error/timeout (> 4 s) | One retry for a quick overload (5xx) before she has spoken. Then: Fixed phrase from `fallbacks.yaml`; count error |
 | 3 consecutive errors | Pause script: disclose problem, offer handoff or try again later, send recap |
 | WebSocket drop | `applicationReconnect=true`; resume session by `callSid`; if no reconnect in 10 s, end |
 | Output filter trip | Replace sentence with fallback, log `filter_trip` (no PII) |
 | Kill switch on | `/twiml` returns polite "demo paused" TwiML; token endpoint 503 JSON |
 
-Every failed model call logs its cause (`tagger.failed`, `persona.fallback`) and every fixed line from the relay its reason (`relay.fixed_line`): codes and token counts, never words.
+Every failed model call logs its cause (`tagger.failed`, `persona.fallback`) and every fixed line from the relay its reason (`relay.fixed_line`): codes and token counts, never words. `make live` sends about three real requests through the same code.
 
 ## 5. State engine
 

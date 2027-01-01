@@ -4,9 +4,11 @@ Every reply ends with something spoken: a filter trip, an error, a timeout or an
 gives a fixed line, never silence.
 """
 
+import asyncio
 import json
 import logging
 import re
+import time
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass
@@ -32,6 +34,7 @@ from app.memory.base import MemorySnapshot
 logger = logging.getLogger(__name__)
 
 MAX_OUTPUT_TOKENS = 120
+RETRY_WAIT_S = 0.1  # one retry, for a brief provider overload (503) before she has spoken
 HISTORY_MESSAGES = 12
 TEMPERATURE = 0.7
 
@@ -121,22 +124,31 @@ class Persona:
         fallback = self._lines.time_close if directive == "end_call" else self._lines.bad_line
         request = build_request(scenario, state, directive, history, memory)
         spoke = False
-        seen = _Seen()
-        async with aclosing(self._llm.stream(request, timeout_s=self._timeout_s)) as replies:
-            try:
-                sentences = safe_sentences(seen.texts(replies))
-                async with aclosing(sentences):
-                    async for words, safe in sentences:
-                        if not safe:
-                            _log_fallback(failure_fields("filter_trip", seen.usage, seen.cause))
-                            yield Line(fallback, "filter_trip")
-                            return
-                        yield Line(words, "model")
-                        spoke = True
-                why = failure_fields("nothing_to_say", seen.usage, seen.cause)
-            except LLMError as exc:
-                spoke = False
-                why = failure_fields(exc.reason, exc.usage or seen.usage, exc.cause)
+        started = time.monotonic()
+        for attempt in (1, 2):
+            seen = _Seen()
+            async with aclosing(self._llm.stream(request, timeout_s=self._timeout_s)) as replies:
+                try:
+                    sentences = safe_sentences(seen.texts(replies))
+                    async with aclosing(sentences):
+                        async for words, safe in sentences:
+                            if not safe:
+                                _log_fallback(failure_fields("filter_trip", seen.usage, seen.cause))
+                                yield Line(fallback, "filter_trip")
+                                return
+                            yield Line(words, "model")
+                            spoke = True
+                    why = failure_fields("nothing_to_say", seen.usage, seen.cause)
+                    break
+                except LLMError as exc:
+                    why = failure_fields(exc.reason, exc.usage or seen.usage, exc.cause)
+                    brief = exc.reason == "unavailable" and not exc.cause.refused
+            quick = time.monotonic() - started < self._timeout_s / 2
+            if attempt == 2 or spoke or not (brief and quick):
+                spoke = False  # what she began to say was cut off: ask the caller to repeat
+                break
+            log_event(logger, "persona.retry", level=logging.WARNING, **why)
+            await asyncio.sleep(RETRY_WAIT_S)
         if not spoke:
             _log_fallback(why)
             yield Line(fallback, "error")

@@ -2,11 +2,15 @@
 # The server venv lives on the home disk: installs fail on exFAT drives, where macOS adds "._*" files.
 export UV_PROJECT_ENVIRONMENT ?= $(HOME)/.cache/meena/$(notdir $(CURDIR))-venv
 
-.PHONY: dev check check-server check-web adversarial gold
+.PHONY: dev live check check-server check-web adversarial gold
 
 # Server only for now; run the web app with `pnpm --dir web dev`. Needs a filled-in .env.
 dev:
 	cd server && uv run uvicorn app.main:create_app --factory --reload --port 8000 --env-file ../.env
+
+# Opt-in: about 3 real, possibly billed, model requests with the key in .env. Never in CI.
+live:
+	cd server && RUN_LIVE=1 uv run --env-file ../.env pytest -s tests/test_live.py
 
 check: check-server check-web
 

@@ -16,7 +16,7 @@ from app.core.rubric import load_rubric
 from app.core.safety import is_safe
 from app.core.scenario import SCENARIOS_PATH, load_scenarios
 from app.core.state_engine import Directive, start_call
-from app.llm.base import LLMError, Message
+from app.llm.base import Cause, LLMError, Message
 from app.memory.base import MemorySnapshot, PromiseMemory
 from tests.fakes import HANG, FakeLLM
 
@@ -151,7 +151,14 @@ def test_a_trip_after_a_good_sentence_still_speaks_the_fallback() -> None:
 
 @pytest.mark.parametrize(
     "script",
-    [[LLMError("unavailable")], [HANG], ["He had fev", HANG], ["..."], ["*sighs*"], []],
+    [
+        [LLMError("unavailable", cause=Cause("ClientError", 404))],
+        [HANG],
+        ["He had fev", HANG],
+        ["..."],
+        ["*sighs*"],
+        [],
+    ],
 )
 @pytest.mark.parametrize(
     ("directive", "line"), [("ask_back", LINES.bad_line), ("end_call", LINES.time_close)]
@@ -185,3 +192,11 @@ def test_barge_in_stops_the_model() -> None:
 
     asyncio.run(interrupt())
     assert llm.cancelled == 1
+
+
+def test_a_brief_overload_is_tried_once_more_before_she_speaks() -> None:
+    busy = LLMError("unavailable", cause=Cause("ServerError", 503))
+    assert reply(FakeLLM([busy], ["Yes."])) == [Line("Yes.", "model")]
+    assert reply(FakeLLM([busy], [busy])) == [Line(LINES.bad_line, "error")]
+    cut_off = reply(FakeLLM(["He had fever. ", busy], ["Not used."]))
+    assert cut_off == [Line("He had fever.", "model"), Line(LINES.bad_line, "error")]
