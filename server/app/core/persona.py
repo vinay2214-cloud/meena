@@ -142,7 +142,7 @@ class Persona:
                     break
                 except LLMError as exc:
                     why = failure_fields(exc.reason, exc.usage or seen.usage, exc.cause)
-                    brief = exc.reason == "unavailable" and not exc.cause.refused
+                    brief = exc.reason == "unavailable" and not exc.refused
             quick = time.monotonic() - started < self._timeout_s / 2
             if attempt == 2 or spoke or not (brief and quick):
                 spoke = False  # what she began to say was cut off: ask the caller to repeat

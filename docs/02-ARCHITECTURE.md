@@ -73,15 +73,20 @@ t0  Twilio STT final → WS {type:"prompt", voicePrompt, last:true, lang}
 t1  SafetyGate.pre(): pause? profanity/abuse? empty? → short-circuit
 t2  send filler text (preemptible) if tagger+TTFT > 700 ms timer fires
 t3  Tagger(prompt, Meena's last line, state summary) → TurnTags (≤ 350 ms target)
+    Persona.stream starts at the same time, from the state before this turn; held unspoken
 t4  StateEngine.apply(tags) → new trust, stance, outcome?, directive
 t5  FactChecker.apply(tags.fact_claims) → verdicts → StateEngine adjustments
-t6  Persona.stream(directive, scenario, memory, history) → tokens
+t6  Speak the prepared reply, or if code must step in, drop it and stream a new one
 t7  SafetyGate.filter(token buffer) per sentence → send {type:"text", token, last:false}
 t8  last token → {type:"text", token:"", last:true}
 t9  Persist turn, events, latency_ms; publish SSE `turn.completed`
 ```
 
-Latency budget (targets, verify empirically): tagger 250-400 ms + persona time-to-first-token 300-500 ms + Twilio STT/TTS overhead. If the tagger exceeds 450 ms or persona first token exceeds 700 ms, send a short in-character backchannel ("Hmm…") as a preemptible text token. Optimisation (stretch): run tagger and persona **in parallel** with persona given the previous stance, then let code veto only on hard flips (pressure → closing).
+Latency budget (targets, verify empirically): tagger 250-400 ms + persona time-to-first-token 300-500 ms + Twilio STT/TTS overhead. If the tagger exceeds 450 ms or persona first token exceeds 700 ms, send a short in-character backchannel ("Hmm…") as a preemptible text token. 
+
+**Tagger and persona run at the same time.** The persona is given the trust and stance from before the turn, so a change shows in her words one turn later. Nothing is spoken until the tags are in or have timed out. Code then drops the prepared reply and asks for a new one if the turn held pressure, an overpromise, a wrong fact, out-of-scope advice, a request for medical advice, abuse, an off-topic request or respect for her refusal, or if the prepared reply agrees or ends the call and the tags do not (`must_step_in`). A pause speaks neither.
+
+**Rate limit.** All model requests, retries included, share one limit: `LLM_REQUESTS_PER_MINUTE`, default 12 (the Gemini free tier allows 15). Over it nothing is sent: a reply becomes the fallback line and a tagger call gives no tags. The reply takes the last free slot. Logged as `llm.rate_limited`.
 
 **Opening and ending.** `welcomeGreeting` is the disclosure plus the scenario's `opening_line`, not interruptible, so nothing can cut the disclosure off. When Meena ends the call she says her own goodbye over the socket, and `end` is sent only after the estimated speaking time (2.5 words per second; Twilio does not report playback by default). Every other ending has its fixed line spoken by `/connect-action`.
 
@@ -108,7 +113,7 @@ On `{"type":"interrupt","utteranceUntilInterrupt":"…"}`:
 | Output filter trip | Replace sentence with fallback, log `filter_trip` (no PII) |
 | Kill switch on | `/twiml` returns polite "demo paused" TwiML; token endpoint 503 JSON |
 
-Every failed model call logs its cause (`tagger.failed`, `persona.fallback`) and every fixed line from the relay its reason (`relay.fixed_line`): codes and token counts, never words. `make live` sends about three real requests through the same code.
+Every failed model call logs its cause (`tagger.failed`, `persona.fallback`) and every fixed line from the relay its reason (`relay.fixed_line`): codes and token counts, never words. `make live` sends about 25 real requests through the same code and prints answer times.
 
 ## 5. State engine
 

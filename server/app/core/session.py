@@ -9,18 +9,25 @@ import logging
 import time
 from collections.abc import AsyncGenerator, Callable, Iterator, Mapping
 from contextlib import aclosing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from itertools import cycle
 from typing import Literal
 
 from app.content import FixedLines
-from app.contracts_models import SSE_EVENT, FactCheck, Outcome, SseEvent
+from app.contracts_models import SSE_EVENT, FactCheck, Outcome, SseEvent, TurnTags
 from app.core.persona import Line, Persona
 from app.core.rubric import Rubric
 from app.core.safety import wants_pause
 from app.core.scenario import Scenario
-from app.core.state_engine import EndReason, TurnResult, apply_turn, call_outcome, start_call
+from app.core.state_engine import (
+    EndReason,
+    TurnResult,
+    apply_turn,
+    call_outcome,
+    must_step_in,
+    start_call,
+)
 from app.core.tagger import Tagger, TurnContext
 from app.infra.logging import log_event
 from app.llm.base import Message
@@ -31,6 +38,7 @@ logger = logging.getLogger(__name__)
 FILLER_AFTER_S = 0.7
 FILLER_GAP_S = 1.2
 MAX_ERRORS_IN_A_ROW = 3
+NO_TAGS = TurnTags(events=[])
 
 
 @dataclass(frozen=True)
@@ -171,21 +179,37 @@ class CallSession:
         return self.outcome
 
     async def _reply(self, text: str) -> AsyncGenerator[Line]:
-        """Score the turn, then Meena's words. Any failure still gives a line, or sets `ended`."""
+        """Meena's words, once the turn is scored. Any failure still gives a line, or sets `ended`.
+
+        She prepares her reply while the tagger works, from the trust before this turn. Nothing
+        is spoken until the tags are in, or have timed out, so that code can still step in.
+        """
         try:
-            result = await self._score(text)
-            if result is None:
+            said = self._hear(text)
+            if said is None:
                 return
-            async with aclosing(
-                self._persona.reply(self.scenario, self.state, result.directive, self.history)
-            ) as lines:
-                async for line in lines:
-                    if line.source == "error" and self._failed():
-                        return
-                    if line.source == "model":
-                        self._errors = 0
-                    yield line
-            if result.directive == "end_call":
+            guess = apply_turn(self.state, NO_TAGS, self._rubric)
+            history = [*self.history, Message("user", said)]
+            async with aclosing(self._ahead(guess, history)) as prepared:
+                await anext(prepared)  # started, before the tagger can use up the rate limit
+                result = await self._score(said)
+                if result is None:
+                    return
+                redo = must_step_in(result, guess)
+                if not redo:
+                    # She voices the concern of the guess, whatever the new trust would allow.
+                    self.state = replace(result.state, concerns=guess.state.concerns)
+                    async for line in self._checked(prepared):
+                        yield line
+            log_event(logger, "session.turn_scored", reply_redone=redo)
+            if redo and self.ended is None:
+                fresh = self._persona.reply(
+                    self.scenario, self.state, result.directive, self.history
+                )
+                async with aclosing(fresh):
+                    async for line in self._checked(fresh):
+                        yield line
+            if result.directive == "end_call" and self.ended is None:
                 self.ended = "meena_ended"
         except Exception:
             logger.exception("session.turn_error")
@@ -193,8 +217,45 @@ class CallSession:
             if not self._failed():
                 yield Line(self._lines.bad_line, "error")
 
-    async def _score(self, text: str) -> TurnResult | None:
-        """Apply the turn to the state; None when the trainee asked to pause."""
+    async def _checked(self, lines: AsyncGenerator[Line | None]) -> AsyncGenerator[Line]:
+        """Counts failures. Stops, with `ended` set, at the last one allowed."""
+        async for line in lines:
+            if line is None:
+                continue
+            if line.source == "error" and self._failed():
+                return
+            if line.source == "model":
+                self._errors = 0
+            yield line
+
+    async def _ahead(
+        self, guess: TurnResult, history: list[Message]
+    ) -> AsyncGenerator[Line | None]:
+        """Her reply, made in the background. The first item is None: the request has started."""
+        ready = asyncio.Queue[Line | None]()
+
+        async def prepare() -> None:
+            reply = self._persona.reply(self.scenario, guess.state, guess.directive, history)
+            try:
+                async with aclosing(reply):
+                    async for line in reply:
+                        ready.put_nowait(line)
+            finally:
+                ready.put_nowait(None)
+
+        task = asyncio.create_task(prepare())
+        try:
+            await asyncio.sleep(0)
+            yield None
+            while (line := await ready.get()) is not None:
+                yield line
+            await task  # raises if it crashed
+        finally:
+            task.cancel()
+            await asyncio.wait({task})
+
+    def _hear(self, text: str) -> str | None:
+        """What the trainee has said this turn; None when they asked to pause."""
         if not self._unscored:
             self._idx += 1
         # A turn cut off before scoring was the start of this one: score them together, once.
@@ -204,6 +265,10 @@ class CallSession:
         if wants_pause(text):
             self._pause()
             return None
+        return said
+
+    async def _score(self, said: str) -> TurnResult | None:
+        """Apply the turn to the state; None when the tagger heard a request to pause."""
         self._emit_state("thinking")
         last = self.history[-1] if self.history else None
         context = TurnContext(

@@ -1,7 +1,9 @@
 """Builds the configured LLM client. The SDK is imported only when its provider is chosen."""
 
+from app.infra.limits import SlidingWindowLimiter
 from app.infra.settings import Settings
 from app.llm.base import LLMClient
+from app.llm.rate_limit import RateLimitedClient
 
 
 def create_llm_client(settings: Settings) -> LLMClient:
@@ -18,4 +20,5 @@ def create_llm_client(settings: Settings) -> LLMClient:
         # again, which hides a fast failure from the caller until its timeout.
         http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=1)),
     )
-    return GeminiClient(client, settings.gemini_model)
+    limiter = SlidingWindowLimiter(settings.llm_requests_per_minute, window_seconds=60)
+    return RateLimitedClient(GeminiClient(client, settings.gemini_model), limiter)

@@ -13,6 +13,7 @@ import pytest
 from google import genai
 from google.genai import errors, types
 
+from app.infra.limits import SlidingWindowLimiter
 from app.infra.settings import GEMINI_MODEL, Settings
 from app.llm.base import (
     Cause,
@@ -26,6 +27,7 @@ from app.llm.base import (
 )
 from app.llm.factory import create_llm_client
 from app.llm.gemini_client import GeminiClient
+from app.llm.rate_limit import RateLimitedClient
 from tests.conftest import ENV
 from tests.fakes import HANG, FakeLLM
 
@@ -326,7 +328,8 @@ def test_fake_client_scripts_replies_failures_and_hangs() -> None:
 def test_model_is_pinned_unless_overridden(env: dict[str, str], expected: str) -> None:
     settings = Settings.from_env(ENV | env)
     assert settings.gemini_model == expected
-    assert isinstance(create_llm_client(settings), GeminiClient)  # built offline
+    client = create_llm_client(settings)  # built offline
+    assert isinstance(client, RateLimitedClient) and client._limiter.limit == 12
 
 
 def test_model_name_and_sdk_import_each_live_in_one_place() -> None:
@@ -334,3 +337,22 @@ def test_model_name_and_sdk_import_each_live_in_one_place() -> None:
     named = [p.name for p, text in files.items() if re.search(r"[\"']gemini-\d", text)]
     importing = {p.parent.name for p, text in files.items() if "from google" in text}
     assert named == ["settings.py"] and importing == {"llm"}
+
+
+def test_every_request_counts_and_the_limit_rolls() -> None:
+    now = [0.0]
+    fake = FakeLLM(["a"], ["b"], ["c"])
+    client = RateLimitedClient(fake, SlidingWindowLimiter(2, 60, clock=lambda: now[0]))
+
+    async def run() -> None:
+        await generate(client)
+        await collect(client)
+        for call in (generate, collect):
+            with pytest.raises(LLMError) as caught:
+                await call(client)
+            assert caught.value.reason == "rate_limited" and caught.value.refused
+        assert len(fake.requests) == 2
+        now[0] = 60.0
+        await generate(client)
+
+    asyncio.run(run())

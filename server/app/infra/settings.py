@@ -32,6 +32,8 @@ class Settings(BaseModel):
     gemini_api_key: SecretStr = Field(min_length=20)
     gemini_model: str = GEMINI_MODEL
     llm_timeout_ms: int = Field(default=4000, gt=0)
+    # A little under the Gemini free tier's 15. Over it, calls fall back instead of sending.
+    llm_requests_per_minute: int = Field(default=12, ge=1)
     kill_switch: bool = False
     max_call_seconds: float = Field(default=240, gt=0)
     relay_idle_seconds: float = Field(default=20, gt=0)
