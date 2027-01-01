@@ -31,10 +31,12 @@ def logged(caplog: pytest.LogCaptureFixture, event: str) -> list[dict[str, Any]]
 
 
 def test_a_failed_tagger_call_logs_its_cause(caplog: pytest.LogCaptureFixture) -> None:
-    llm = FakeLLM([GONE], ["secret, not JSON"])
+    busy = LLMError("unavailable", Usage(9, 2), Cause("ServerError", 503, "UNAVAILABLE"))
+    llm = FakeLLM([busy], ["secret, not JSON"])
     asyncio.run(Tagger(llm, load_facts()).tag("secret words", TurnContext(30, "guarded")))
     first, second = logged(caplog, "tagger.failed")
-    assert first == {"attempt": 1, **GONE_FIELDS}
+    busy_fields = {"error": "ServerError", "http_status": 503, "code": "UNAVAILABLE"}
+    assert first == {"attempt": 1, **GONE_FIELDS, **busy_fields}
     assert second["reason"] == "invalid" and second["error"] == "ValidationError"
     assert "secret" not in str([vars(record) for record in caplog.records])
 

@@ -108,14 +108,15 @@ def test_waiting_is_covered_by_fillers(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(session_module, "FILLER_AFTER_S", 0.02)
     monkeypatch.setattr(session_module, "FILLER_GAP_S", 0.02)
     session, events, _ = make([HANG], [HANG], timeout_s=0.2)  # tagger and persona both time out
-    assert asyncio.run(say(session, "Hello")) == [*LINES.filler, LINES.bad_line]
+    *fillers, last = asyncio.run(say(session, "Hello"))
+    assert last == LINES.bad_line and fillers[:4] == [*LINES.filler, LINES.filler[0]]
     done = events[-1].data.model_dump()
     assert done["filler_used"] and done["text"] == LINES.bad_line and done["latency_ms"] >= 300
     assert session.state.trust == S1.trust_start and session.state.turn == 1
 
 
 def test_three_failed_replies_in_a_row_end_the_call() -> None:
-    fail = (tags(), DOWN)
+    fail = (tags(), DOWN, DOWN)  # the persona tries twice
     session, events, _ = make(*fail, *fail, tags(), ["Yes."], *fail, *fail, *fail)
 
     async def run() -> list[list[str]]:

@@ -21,8 +21,9 @@ from app.llm.base import Cause, LLMClient, LLMError, LLMRequest, Message, Usage,
 
 logger = logging.getLogger(__name__)
 
-# Both attempts together. The session (S7) covers the wait with a filler.
-DEADLINE_S = 1.5
+# Both attempts together. The session covers the wait with fillers. Live on 1 Jan 2027, half
+# of the good replies took longer than 1.5 s, and the slowest 3.7 s.
+DEADLINE_S = 4.0
 RETRY_WAIT_S = 0.1
 MAX_OUTPUT_TOKENS = 300  # docs/02 section 2
 
@@ -113,14 +114,16 @@ class Tagger:
                 tags = TurnTags.model_validate_json(reply.text)
             except LLMError as exc:
                 spent = _add(spent, exc.usage)  # blocked and empty replies are billed too
-                why = failure_fields(exc.reason, exc.usage, exc.cause)
+                why, refused = failure_fields(exc.reason, exc.usage, exc.cause), exc.cause.refused
             except ValidationError:
                 # Never log the reply: it quotes the trainee.
                 cause = Cause("ValidationError", finish_reason=reply.finish_reason)
-                why = failure_fields("invalid", reply.usage, cause)
+                why, refused = failure_fields("invalid", reply.usage, cause), False
             else:
                 return Tagging(self._checked(tags, text), True, spent)
             log_event(logger, "tagger.failed", level=logging.WARNING, attempt=attempt, **why)
+            if refused:
+                break
         return Tagging(TurnTags(events=[]), False, spent)
 
     def _request(self, text: str, context: TurnContext) -> LLMRequest:

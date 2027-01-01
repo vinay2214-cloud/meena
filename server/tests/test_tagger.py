@@ -10,7 +10,7 @@ import pytest
 from app.contracts_models import FactClaim, TaggerCode, TurnTags
 from app.core.facts import known_claims, load_facts
 from app.core.tagger import CODE_MEANINGS, Tagger, Tagging, TurnContext
-from app.llm.base import LLMError, LLMReply, LLMRequest, Usage
+from app.llm.base import Cause, LLMError, LLMReply, LLMRequest, Usage
 from app.llm.gemini_client import _supported
 from tests.fakes import HANG, FakeLLM
 
@@ -121,6 +121,12 @@ def test_tokens_of_failed_tries_are_counted() -> None:
     assert tag(FakeLLM([failed], [failed])) == Tagging(EMPTY, ok=False, usage=Usage(200, 14))
     result = tag(FakeLLM([LLMError("empty", Usage(100, 7))], reply(events=[event()])))
     assert result.ok and result.usage == Usage(100, 7)
+
+
+@pytest.mark.parametrize("status", [404, 429])
+def test_a_refused_request_is_not_sent_again(status: int) -> None:
+    llm = FakeLLM([LLMError("unavailable", cause=Cause("ClientError", status))])
+    assert not tag(llm).ok and len(llm.requests) == 1
 
 
 def test_output_is_capped_as_docs_02_says() -> None:

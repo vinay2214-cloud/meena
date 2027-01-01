@@ -7,10 +7,11 @@ report interruptions. Every step is also emitted as a contracts/sse-event.schema
 import asyncio
 import logging
 import time
-from collections.abc import AsyncGenerator, Callable, Mapping
+from collections.abc import AsyncGenerator, Callable, Iterator, Mapping
 from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import cycle
 from typing import Literal
 
 from app.content import FixedLines
@@ -110,10 +111,8 @@ class CallSession:
                     try:
                         wait = FILLER_GAP_S if filler_used else FILLER_AFTER_S
                         while not said and not (await asyncio.wait({step}, timeout=wait))[0]:
-                            if not fillers:
-                                break
                             filler_used, wait = True, FILLER_GAP_S
-                            yield Speech(fillers.pop(0), "filler")
+                            yield Speech(next(fillers), "filler")
                         line = await step
                     finally:
                         if not step.done():
@@ -247,10 +246,10 @@ class CallSession:
             self.ended = "error"
         return self.ended == "error"
 
-    def _fillers(self) -> list[str]:
-        """Each at most once per turn, starting with a different one each time."""
+    def _fillers(self) -> Iterator[str]:
+        """In turn, starting with a different one each time. The model timeouts end the wait."""
         start = self.state.turn % len(self._lines.filler)
-        return [*self._lines.filler[start:], *self._lines.filler[:start]]
+        return cycle([*self._lines.filler[start:], *self._lines.filler[:start]])
 
     def _emit_state(self, state: str) -> None:
         self._emit("state.changed", {"state": state})

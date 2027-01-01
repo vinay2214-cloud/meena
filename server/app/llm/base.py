@@ -29,6 +29,11 @@ class Cause:
     code: str | None = None  # the provider's own error code, such as NOT_FOUND
     finish_reason: str | None = None
 
+    @property
+    def refused(self) -> bool:
+        """The provider said no (4xx, rate limit included): the same request would fail again."""
+        return self.http_status is not None and 400 <= self.http_status < 500
+
 
 class LLMError(Exception):
     """The only exception an LLMClient raises, so callers have one path to a fixed line.
