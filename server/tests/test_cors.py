@@ -43,12 +43,13 @@ def test_other_origins_get_no_cors_headers(client: TestClient, origin: str) -> N
     assert ALLOW_ORIGIN not in headers
 
 
-def test_preflight_allows_get_only(client: TestClient) -> None:
+def test_preflight_allows_only_what_the_web_app_uses(client: TestClient) -> None:
     status, headers = _preflight(client, WEB, "GET")
     assert status == 200
-    assert headers["access-control-allow-methods"] == "GET"
+    assert headers["access-control-allow-methods"] == "GET, POST"
     assert ALLOW_CREDENTIALS not in headers
-    for method in ("POST", "PUT", "PATCH", "DELETE"):
+    assert _preflight(client, WEB, "POST")[0] == 200
+    for method in ("PUT", "PATCH", "DELETE"):
         assert _preflight(client, WEB, method)[0] == 400
 
 

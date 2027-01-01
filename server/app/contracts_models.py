@@ -196,6 +196,22 @@ class VoiceTokenResponse(_Contract):
     stream_key: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
+class TextSessionRequest(_Contract):
+    """Body of POST /api/text/session. Hindi and Telugu wait for the language benchmark (G1)."""
+
+    scenario_id: str
+    lang: Literal["en-IN"]
+
+
+class TextSessionResponse(_Contract):
+    """200 body of POST /api/text/session; contracts/text-session.schema.json."""
+
+    session_id: str = Field(pattern=r"^txt_[0-9a-f]{32}$")
+    expires_at: AwareDatetime
+    disclosure: str = Field(min_length=1)
+    browser_id: str = Field(pattern=r"^[0-9a-f]{32}\.[0-9a-f]{64}$")
+
+
 # contracts/turn-tags.schema.json: what the tagger model may say about one trainee turn.
 class EventTag(_Contract):
     code: TaggerCode
