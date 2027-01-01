@@ -13,6 +13,7 @@ from app.api import sse, text_twin, voice_token
 from app.api.sse import ConnectionSlots
 from app.api.text_twin import TextSessions
 from app.content import load_fixed_lines
+from app.contracts_models import SseEvent
 from app.core.facts import load_facts
 from app.core.persona import Persona
 from app.core.rubric import load_rubric
@@ -44,23 +45,27 @@ async def healthz() -> dict[str, str]:
     return {"status": "ok"}
 
 
-def _session_factory(app: FastAPI) -> Callable[[str, Scenario], CallSession]:
+def _session_factory(
+    app: FastAPI,
+) -> Callable[[str, Scenario, Callable[[SseEvent], object]], CallSession]:
     """Everything calls share is loaded here, once, so a broken file stops the boot."""
     state = app.state
     rubric = load_rubric()
     tagger = Tagger(state.llm, load_facts())
     persona = Persona(state.llm, state.lines, timeout_s=state.settings.llm_timeout_ms / 1000)
 
-    def new_session(call_sid: str, scenario: Scenario) -> CallSession:
+    def new_session(
+        call_id: str, scenario: Scenario, emit: Callable[[SseEvent], object]
+    ) -> CallSession:
         return CallSession(
-            call_sid,
+            call_id,
             scenario,
             LANGUAGE,
             tagger=tagger,
             persona=persona,
             rubric=rubric,
             lines=state.lines,
-            emit=state.event_bus.publish,  # phone calls are not registered: nothing is shown
+            emit=emit,
         )
 
     return new_session
@@ -92,8 +97,10 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
     app.state.budget = NoBudget()
     app.state.scenarios = load_scenarios()
     app.state.llm = llm or create_llm_client(app.state.settings)
-    app.state.live_calls = LiveCalls(_session_factory(app))
-    app.state.text_sessions = TextSessions()
+    new_session = _session_factory(app)
+    publish = app.state.event_bus.publish  # phone calls are not registered: nothing is shown
+    app.state.live_calls = LiveCalls(lambda sid, scenario: new_session(sid, scenario, publish))
+    app.state.text_sessions = TextSessions(new_session)
     app.state.text_limiter = SlidingWindowLimiter(
         limit=app.state.settings.rate_limit_text_sessions_per_ip_hour, window_seconds=3600
     )

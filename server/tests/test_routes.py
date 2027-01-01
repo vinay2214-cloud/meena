@@ -16,6 +16,7 @@ ALLOWED = {
     "/twiml",
     "/connect-action",
     "/api/text/session",
+    "/ws/text/{session_id}",
     "/ws/relay",
     "/sse/calls/{call_id}",
     "/api/voice/token",
