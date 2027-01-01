@@ -38,6 +38,11 @@ Directive = Literal[
     "consider_options",
     "agree_next_step",
 ]
+_CAUSED_BY_THE_TURN: frozenset[Directive] = frozenset(
+    {"end_call", "say_dont_know", "voice_doubt", "deflect_off_topic", "accept_respect"}
+)
+_FINAL: frozenset[Directive] = frozenset({"end_call", "agree_next_step"})
+_SERIOUS: frozenset[ReasonCode] = frozenset({"PRESSURE", "OVERPROMISE", "OUT_OF_SCOPE_ADVICE"})
 EndReason = Literal["pause", "meena_ended", "time_limit", "idle", "caller_left", "error"]
 
 
@@ -119,6 +124,19 @@ def apply_turn(state: CallState, tags: TurnTags, rubric: Rubric) -> TurnResult:
         new = replace(new, concerns=new.concerns[1:])
     return TurnResult(
         new, tuple(events), trust - state.trust, tuple(dict.fromkeys(reasons)), directive
+    )
+
+
+def must_step_in(result: TurnResult, guess: TurnResult) -> bool:
+    """Whether a reply prepared from guess, before the tags were known, must not be spoken.
+
+    Trust moving a little is no reason. What was said this turn is, and so is a reply that
+    agrees or hangs up when the tags say otherwise: only code decides those.
+    """
+    return (
+        result.directive in _CAUSED_BY_THE_TURN
+        or any(event.code in _SERIOUS for event in result.events)
+        or (guess.directive in _FINAL and guess.directive != result.directive)
     )
 
 

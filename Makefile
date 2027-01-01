@@ -8,7 +8,7 @@ export UV_PROJECT_ENVIRONMENT ?= $(HOME)/.cache/meena/$(notdir $(CURDIR))-venv
 dev:
 	cd server && uv run uvicorn app.main:create_app --factory --reload --port 8000 --env-file ../.env
 
-# Opt-in: about 3 real, possibly billed, model requests with the key in .env. Never in CI.
+# Opt-in: about 25 real model requests over two minutes with the key in .env. Never in CI.
 live:
 	cd server && RUN_LIVE=1 uv run --env-file ../.env pytest -s tests/test_live.py
 

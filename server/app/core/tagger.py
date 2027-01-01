@@ -114,7 +114,7 @@ class Tagger:
                 tags = TurnTags.model_validate_json(reply.text)
             except LLMError as exc:
                 spent = _add(spent, exc.usage)  # blocked and empty replies are billed too
-                why, refused = failure_fields(exc.reason, exc.usage, exc.cause), exc.cause.refused
+                why, refused = failure_fields(exc.reason, exc.usage, exc.cause), exc.refused
             except ValidationError:
                 # Never log the reply: it quotes the trainee.
                 cause = Cause("ValidationError", finish_reason=reply.finish_reason)

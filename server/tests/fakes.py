@@ -45,6 +45,18 @@ class FakeLLM:
         pass
 
 
+class CallLLM(FakeLLM):
+    """For whole turns, where tagger and persona run at once: each has its own scripts."""
+
+    def __init__(self, tagger: Iterable[Iterable[Step]], persona: Iterable[Iterable[Step]]) -> None:
+        self.tagger = FakeLLM(*tagger)
+        self.persona = FakeLLM(*persona)
+
+    def stream(self, request: LLMRequest, *, timeout_s: float) -> AsyncGenerator[LLMReply]:
+        part = self.tagger if request.json_schema else self.persona
+        return part.stream(request, timeout_s=timeout_s)
+
+
 class SteadyLLM(FakeLLM):
     """Never runs out: labels nothing, and always answers with the same words."""
 

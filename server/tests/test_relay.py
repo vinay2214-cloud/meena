@@ -14,7 +14,7 @@ from app.infra.settings import Settings
 from app.main import create_app
 from app.relay import live_calls, ws_relay
 from tests.conftest import CALL_SID, HOST, IDENTITY, Sign
-from tests.fakes import HANG, FakeLLM, SteadyLLM
+from tests.fakes import HANG, CallLLM, FakeLLM, SteadyLLM
 
 LINES = load_fixed_lines()
 URL = f"wss://{HOST}/ws/relay"
@@ -67,7 +67,7 @@ def _kinds(app: FastAPI) -> list[str]:
 
 
 def test_a_browser_call_shows_up_live_on_the_console(settings: Settings, sign: Sign) -> None:
-    app = _app(settings, FakeLLM(NO_TAGS, ["He had fever. I did not sleep."]))
+    app = _app(settings, CallLLM([NO_TAGS], [["He had fever. I did not sleep."]]))
     with TestClient(app) as client:
         with client.websocket_connect("/ws/relay", headers=sign(URL)) as ws:
             ws.send_json(SETUP)
@@ -115,7 +115,10 @@ def test_meena_finishes_her_goodbye_before_the_call_ends(
     settings: Settings, sign: Sign, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(live_calls, "WORDS_PER_SECOND", 20)
-    llm = FakeLLM(['{"events": [], "safety": {"abuse": true}}'], ["I am going now, goodbye."])
+    llm = CallLLM(
+        [['{"events": [], "safety": {"abuse": true}}']],
+        [["Not said."], ["I am going now, goodbye."]],
+    )
     with (
         TestClient(_app(settings, llm)) as client,
         client.websocket_connect("/ws/relay", headers=sign(URL)) as ws,
@@ -146,7 +149,7 @@ def test_bad_input_speaks_and_keeps_the_call(client: TestClient, sign: Sign) -> 
 def test_an_interruption_stops_the_model_and_reaches_the_console(
     settings: Settings, sign: Sign
 ) -> None:
-    llm = FakeLLM(NO_TAGS, ["He had fever last time. ", HANG], NO_TAGS, ["Yes."])
+    llm = CallLLM([NO_TAGS, NO_TAGS], [["He had fever last time. ", HANG], ["Yes."]])
     app = _app(settings, llm)
     with TestClient(app) as client, client.websocket_connect("/ws/relay", headers=sign(URL)) as ws:
         ws.send_json(SETUP)
@@ -161,13 +164,13 @@ def test_an_interruption_stops_the_model_and_reaches_the_console(
         )
         ws.send_json(_prompt("Sorry, go on"))
         assert _heard(ws) == ["Yes. ", ""]
-    assert llm.cancelled == 1
+    assert llm.persona.cancelled == 1
     cut = next(e["data"] for e in _events(app) if e["type"] == "turn.interrupted")
     assert cut == {"idx": 2, "truncated_text": "He had fe", "duration_until_interrupt_ms": 700}
 
 
 def test_a_new_prompt_replaces_the_turn_in_progress(settings: Settings, sign: Sign) -> None:
-    llm = FakeLLM([HANG], NO_TAGS, ["Yes."])
+    llm = CallLLM([[HANG], NO_TAGS], [["Not said."], ["Yes."]])
     with (
         TestClient(_app(settings, llm)) as client,
         client.websocket_connect("/ws/relay", headers=sign(URL)) as ws,
@@ -176,7 +179,7 @@ def test_a_new_prompt_replaces_the_turn_in_progress(settings: Settings, sign: Si
         time.sleep(0.1)
         ws.send_json(_prompt("ask why"))
         assert _heard(ws) == ["Yes. ", ""]
-    assert "Hello Meena may I ask why" in llm.requests[1].messages[0].text
+    assert "Hello Meena may I ask why" in llm.tagger.requests[1].messages[0].text
 
 
 def test_handler_error_speaks_fallback(
@@ -312,7 +315,7 @@ def test_partial_prompts_keep_a_call_alive(settings: Settings, sign: Sign) -> No
 
 
 def test_a_reconnect_resumes_the_call_and_its_time_limit(settings: Settings, sign: Sign) -> None:
-    llm = FakeLLM(NO_TAGS, ["Yes."], [HANG])
+    llm = CallLLM([NO_TAGS, [HANG]], [["Yes."], ["Not said."]])
     app = _app(settings, llm, max_call_seconds=0.6)
     started = time.monotonic()
     with TestClient(app) as client:
